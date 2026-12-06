@@ -109,7 +109,7 @@ type runtimePromptContext struct {
 const (
 	maxOpenAIConversationMessages = 30
 	maxOpenAIMessageChars         = 8000
-	maxOpenAIToolResultChars      = 8000
+	maxOpenAIToolResultChars      = 30000
 	maxOpenAITotalChars           = 120000
 
 	maxAnthropicConversationMessages = 300
@@ -449,15 +449,15 @@ const (
 	continuationDeny    = "deny"
 )
 
-// emptyResponseMessage explains an empty turn using the provider's own stop
+// stopReasonMessage explains a turn cut short using the provider's own stop
 // reason. The Anthropic values ("max_tokens", "model_context_window_exceeded",
 // …) and the OpenAI finish reasons ("length", "content_filter") describe the
 // same operator-actionable conditions, so both are mapped here rather than in
 // each provider.
-func emptyResponseMessage(stopReason string, maxTokens int) string {
+func stopReasonMessage(stopReason string, maxTokens int) string {
 	switch stopReason {
 	case "max_tokens", "length":
-		return fmt.Sprintf("The model hit the Max Tokens limit (%d) before producing an answer. "+
+		return fmt.Sprintf("The model hit the Max Tokens limit (%d) before finishing its answer. "+
 			"On current Claude models thinking and answer share this budget — raise Max Tokens, "+
 			"or lower Reasoning Effort, in Settings.", maxTokens)
 	case "model_context_window_exceeded":
@@ -600,7 +600,7 @@ func (a *Agent) runConversation(
 			// on — an exhausted output budget and an exceeded context window —
 			// behind a message that reads like a Kite bug.
 			sendEvent(AgentEvent{Type: "error", Data: ErrorEvent{
-				Message: emptyResponseMessage(message.StopReason, a.maxTokens),
+				Message: stopReasonMessage(message.StopReason, a.maxTokens),
 			}})
 			return
 		}
@@ -609,6 +609,14 @@ func (a *Agent) runConversation(
 		sendEvent(AgentEvent{Type: "message_end", Data: MessageEndEvent{Message: message}})
 		toolCalls := message.toolCalls()
 		if len(toolCalls) == 0 {
+			// A streamed thinking summary counts as content, so a turn that ran
+			// out of budget after thinking would otherwise end silently.
+			switch message.StopReason {
+			case "max_tokens", "length", "model_context_window_exceeded", "refusal", "content_filter":
+				sendEvent(AgentEvent{Type: "error", Data: ErrorEvent{
+					Message: stopReasonMessage(message.StopReason, a.maxTokens),
+				}})
+			}
 			return
 		}
 
@@ -739,12 +747,6 @@ func (a *Agent) processToolBatch(
 		start := time.Now()
 		content, isError := ExecuteTool(c.Request.Context(), c, a.cs, toolCall.Name, toolCall.Arguments)
 		summary, severity := summarizeToolResult(toolCall.Name, toolCall.Arguments, content, isError)
-		// Cap the live result the same way replayed history is capped. The
-		// per-tool bounds (log bytes, item counts) do not cover every tool —
-		// get_resource yaml-marshals whole objects — so without this an
-		// oversized result is only trimmed on the *next* turn, after the
-		// oversized request has already been sent.
-		content = truncateWithNotice(content, a.limits().maxToolResultChars, "tool result "+toolCall.Name)
 		result := ToolResult{
 			ToolCallID: toolCall.ID,
 			ToolName:   toolCall.Name,
@@ -760,6 +762,14 @@ func (a *Agent) processToolBatch(
 	}
 
 	if len(session.ToolResults) > 0 {
+		// Cap live results the way replayed history is capped. The per-tool
+		// bounds do not cover every tool (get_resource marshals whole objects,
+		// a confirmed exec_in_pod returns up to 1 MiB), and capping here rather
+		// than per call also covers results resumed through ContinuePending.
+		for i := range session.ToolResults {
+			block := &session.ToolResults[i]
+			block.Text = truncateWithNotice(block.Text, a.limits().maxToolResultChars, "tool result "+block.ToolName)
+		}
 		session.Messages = append(session.Messages, AgentMessage{
 			Role:    messageRoleTool,
 			Content: session.ToolResults,

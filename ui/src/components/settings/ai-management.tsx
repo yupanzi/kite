@@ -211,6 +211,11 @@ export function AIManagement() {
                         value === 'anthropic'
                           ? prev.aiModel || DEFAULT_ANTHROPIC_MODEL
                           : prev.aiModel || DEFAULT_MODEL,
+                      aiMaxTokens:
+                        prev.aiMaxTokens ===
+                        defaultMaxTokensForProvider(prev.aiProvider)
+                          ? defaultMaxTokensForProvider(value)
+                          : prev.aiMaxTokens,
                     }))
                   }
                 >

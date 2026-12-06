@@ -66,6 +66,7 @@ control model behaviour and they are not interchangeable:
 - `AIEffort` (`output_config.effort`) is the reasoning-depth knob and the only
   one: `budget_tokens` is removed on current models and returns 400. Levels are
   `low`/`medium`/`high`/`xhigh`/`max`, default `xhigh`. Anthropic path only.
+  `xhigh` arrived with Opus 4.7, so it is sent as `high` to Opus/Sonnet 4.6.
   Upstream's AI Workspace has its own per-message effort picker
   (`low`/`medium`/`high`, sent as `effort` on chat requests): a picked level
   overrides `AIEffort` for that request and "Default" falls back to it. The
@@ -88,7 +89,7 @@ stay listed because they remain available through Bedrock and Google Cloud. A
 false negative here silently downgrades a capable model; there is no retry on a
 400, so widening the gate needs a fallback path first.
 
-SSE streams (`newStreamSender` in `pkg/ai/handler.go`) emit a keepalive comment
+SSE streams (`prepareSSE` in `pkg/ai/handler.go`) emit a keepalive comment
 every 20s. An agent turn is legitimately silent while a tool runs, and
 ingress-nginx closes a connection after 60s of backend silence. Chart timeouts
 and the ingress annotation examples in `charts/kite/values.yaml` are the other

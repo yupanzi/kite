@@ -165,6 +165,7 @@ func TestAnthropicModelSupportsModernFeatures(t *testing.T) {
 	modern := []string{
 		"claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-mythos-5",
 		"claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-sonnet-4-6",
+		"claude-haiku-5-5", "anthropic.claude-haiku-5-5",
 		// A future model unknown to this build must not silently regress to the
 		// plain shape: on Opus 5 and later, thinking runs even when the parameter
 		// is omitted, so the plain shape spends max_tokens on thinking.
@@ -186,7 +187,8 @@ func TestAnthropicModelSupportsModernFeatures(t *testing.T) {
 		// Separator variants of the same legacy models. Gateways and Vertex spell
 		// versions with '.', '@', ':' and '/', so the deny list must match the
 		// normalized form or these fail open and 400 on the beta params.
-		"anthropic/claude-3.5-sonnet", "claude-3.5-haiku",
+		"anthropic/claude-3.5-sonnet", "claude-3.5-haiku", "claude-3-haiku-20240307",
+		"anthropic.claude-haiku-4-5-20251001-v1:0",
 		"claude-sonnet-4@20250514", "claude-opus-4@20250514",
 		"anthropic.claude-3-5-sonnet-20241022-v2:0",
 		"anthropic.claude-v2:1", "anthropic.claude-instant-v1",

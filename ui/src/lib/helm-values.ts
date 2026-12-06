@@ -2,7 +2,13 @@ import * as yaml from 'js-yaml'
 import { isMap, parseDocument } from 'yaml'
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    // js-yaml loads unquoted timestamps as Dates, which have no own keys.
+    !(value instanceof Date)
+  )
 }
 
 // Parse values YAML text, keeping the result only when it's a record; returns
@@ -58,16 +64,23 @@ export function mergeValuesDeep(
  * chart's raw values.yaml text via YAML AST surgery, keeping the file's
  * comments and key order intact. Same-key values are overridden, records
  * recurse only where the document also has a map, arrays are atomic, and keys
- * missing from the document are appended. Returns null when the text cannot
- * be parsed so callers can fall back to {@link mergeValuesDeep}.
+ * missing from the document are appended. `removedPaths` are deleted first.
+ * Returns null when the text cannot be parsed so callers can fall back to
+ * {@link mergeValuesDeep}.
  */
 export function mergeValuesIntoYamlText(
   defaultsText: string,
-  overrides: unknown
+  overrides: unknown,
+  removedPaths: string[][] = []
 ): string | null {
   const doc = parseDocument(defaultsText)
   if (doc.errors.length > 0) {
     return null
+  }
+  for (const path of removedPaths) {
+    if (doc.hasIn(path)) {
+      doc.deleteIn(path)
+    }
   }
   if (isRecord(overrides)) {
     const write = (value: unknown, path: string[]) => {
@@ -89,6 +102,9 @@ export function mergeValuesIntoYamlText(
 export function isDeepEqual(a: unknown, b: unknown): boolean {
   if (a === b) {
     return true
+  }
+  if (a instanceof Date && b instanceof Date) {
+    return a.getTime() === b.getTime()
   }
   if (Array.isArray(a) && Array.isArray(b)) {
     return (
@@ -124,4 +140,20 @@ export function pruneDefaultsDeep(values: unknown, defaults: unknown): unknown {
     return Object.keys(result).length > 0 ? result : undefined
   }
   return isDeepEqual(values, defaults) ? undefined : values
+}
+
+/** Paths present in `before` but missing from `after`, i.e. keys the user deleted. */
+export function removedValuePaths(
+  before: unknown,
+  after: unknown,
+  path: string[] = []
+): string[][] {
+  if (!isRecord(before) || !isRecord(after)) {
+    return []
+  }
+  return Object.entries(before).flatMap(([key, value]) =>
+    key in after
+      ? removedValuePaths(value, after[key], [...path, key])
+      : [[...path, key]]
+  )
 }

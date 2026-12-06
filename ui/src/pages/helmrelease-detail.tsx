@@ -40,6 +40,7 @@ import {
   mergeValuesIntoYamlText,
   parseRecordYaml,
   pruneDefaultsDeep,
+  removedValuePaths,
 } from '@/lib/helm-values'
 import { getCRDResourcePath } from '@/lib/k8s'
 import {
@@ -597,7 +598,7 @@ function HelmReleaseHistoryTable({
   const [rollingBackRevision, setRollingBackRevision] = useState<number | null>(
     null
   )
-  const [selectedRevisions, setSelectedRevisions] = useState<number[]>([])
+  const [pickedRevisions, setPickedRevisions] = useState<number[]>([])
   const [compareOpen, setCompareOpen] = useState(false)
   const {
     data,
@@ -616,9 +617,11 @@ function HelmReleaseHistoryTable({
       ),
     [data?.items]
   )
+  // A refetched history can drop a picked revision (e.g. --history-max pruning).
+  const selectedRevisions = pickedRevisions.filter((r) => itemByRevision.has(r))
   // Toggle a revision in the compare selection, capped at 2 — picking a third drops the oldest.
   const toggleRevision = (revision: number) => {
-    setSelectedRevisions((prev) =>
+    setPickedRevisions((prev) =>
       prev.includes(revision)
         ? prev.filter((r) => r !== revision)
         : [...prev, revision].slice(-2)
@@ -1251,7 +1254,6 @@ function UpgradeHelmReleaseDialog({
       return
     }
     const previousPrefill = prefillRef.current
-    prefillRef.current = valuesModel.prefill
     let next = valuesModel.prefill
     if (valuesTouched) {
       if (previousPrefill === valuesModel.prefill) {
@@ -1259,18 +1261,23 @@ function UpgradeHelmReleaseDialog({
       }
       let edited: unknown
       try {
-        edited = yaml.load(valuesYamlRef.current)
+        edited = yaml.load(valuesYaml)
       } catch {
+        // Retried once the YAML parses again: valuesYaml is a dependency.
         return
       }
-      const edits = pruneDefaultsDeep(edited, parseRecordYaml(previousPrefill))
+      const previous = parseRecordYaml(previousPrefill)
       next =
-        mergeValuesIntoYamlText(valuesModel.prefill, edits) ??
-        valuesModel.prefill
+        mergeValuesIntoYamlText(
+          valuesModel.prefill,
+          pruneDefaultsDeep(edited, previous),
+          removedValuePaths(previous, edited)
+        ) ?? valuesModel.prefill
     }
+    prefillRef.current = valuesModel.prefill
     valuesYamlRef.current = next
     setValuesYaml(next)
-  }, [isDefaultValuesLoading, valuesModel.prefill, valuesTouched])
+  }, [isDefaultValuesLoading, valuesModel.prefill, valuesTouched, valuesYaml])
   const dryRunDiffFiles = useMemo(
     () =>
       dryRunPreview

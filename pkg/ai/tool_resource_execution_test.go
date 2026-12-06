@@ -121,10 +121,9 @@ func TestRedactSensitiveResourceData(t *testing.T) {
 	tests := []struct {
 		name     string
 		resource resourceInfo
-		redacted bool
 	}{
-		{name: "secret", resource: resourceInfo{Kind: "Secret"}, redacted: true},
-		{name: "configmap", resource: resourceInfo{Kind: "ConfigMap"}, redacted: false},
+		{name: "secret", resource: resourceInfo{Kind: "Secret"}},
+		{name: "configmap", resource: resourceInfo{Kind: "ConfigMap"}},
 	}
 
 	for _, tc := range tests {
@@ -148,8 +147,8 @@ func TestRedactSensitiveResourceData(t *testing.T) {
 			for _, key := range []string{"data", "stringData", "binaryData"} {
 				raw := obj.Object[key].(map[string]interface{})
 				for field, value := range raw {
-					if (value == "***") != tc.redacted {
-						t.Fatalf("%s.%s: want redacted=%v, got %#v", key, field, tc.redacted, value)
+					if value != "***" {
+						t.Fatalf("expected %s.%s to be redacted, got %#v", key, field, value)
 					}
 				}
 			}

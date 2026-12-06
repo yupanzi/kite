@@ -158,7 +158,8 @@ func redactHelmValues(v interface{}, sensitive bool) interface{} {
 				return u.String()
 			}
 		}
-	case nil:
+	case nil, bool:
+		// Flags such as automountServiceAccountToken are config, not secrets.
 	default:
 		if sensitive {
 			return redactedHelmValue

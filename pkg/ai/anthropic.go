@@ -25,13 +25,11 @@ type anthropicProvider struct {
 // management. Markers are matched as substrings against a separator-normalized
 // ID (see normalizeAnthropicModelID), so dotted gateway aliases
 // ("claude-3.5-sonnet") and Vertex dated snapshots ("claude-sonnet-4@20250514")
-// match the same markers as the first-party hyphen form. "haiku" is deliberately
-// broad: a future Haiku is more likely to follow the small-model tier, and being
-// wrong there costs a missed optimization rather than a failed request.
+// match the same markers as the first-party hyphen form.
 var legacyAnthropicModelMarkers = []string{
 	"opus-4-5", "opus-4-1", "opus-4-0", "opus-4-20",
-	"sonnet-4-5", "sonnet-4-0", "sonnet-4-20",
-	"claude-3-", "claude-2-", "claude-v2", "claude-v1", "claude-instant", "haiku",
+	"sonnet-4-5", "sonnet-4-0", "sonnet-4-20", "haiku-4-5",
+	"claude-3-", "claude-2-", "claude-v2", "claude-v1", "claude-instant",
 }
 
 // normalizeAnthropicModelID folds the separator variants the same model ID
@@ -70,8 +68,7 @@ func anthropicModelSupportsModernFeatures(modelName string) bool {
 
 // anthropicOutputEffort maps the persisted effort setting onto the SDK constant.
 // Effort is the depth knob on the modern request surface: budget_tokens was
-// removed and 400s, so this is the only way to ask for more thinking. All five
-// levels are accepted on current models.
+// removed and 400s, so this is the only way to ask for more thinking.
 func anthropicOutputEffort(effort string) anthropic.BetaOutputConfigEffort {
 	switch model.NormalizeGeneralAIEffort(effort) {
 	case model.GeneralAIEffortLow:
@@ -138,7 +135,13 @@ func (p *anthropicProvider) Stream(
 		if effort == "" {
 			effort = p.effort
 		}
-		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropicOutputEffort(effort)}
+		outputEffort := anthropicOutputEffort(effort)
+		// xhigh arrived with Opus 4.7; the 4.6 models accept low/medium/high/max.
+		if m := normalizeAnthropicModelID(request.Model); outputEffort == anthropic.BetaOutputConfigEffortXhigh &&
+			(strings.Contains(m, "opus-4-6") || strings.Contains(m, "sonnet-4-6")) {
+			outputEffort = anthropic.BetaOutputConfigEffortHigh
+		}
+		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: outputEffort}
 		// Context editing: the server clears the oldest tool results once the
 		// transcript grows large, keeping long agent loops within budget without
 		// summarizing. No-op on gateways that don't honor the beta.

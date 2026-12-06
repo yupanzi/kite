@@ -124,16 +124,10 @@ func executeDescribeResource(ctx context.Context, cs *cluster.ClientSet, args ma
 	return result, false
 }
 
-// redactedValuePlaceholder replaces sensitive payloads (Secret data, helm
-// values) before a tool result is handed to the model.
-const redactedValuePlaceholder = "***"
-
-// redactSensitiveResourceData masks value payloads before a resource body is
-// handed to the model. Only Secret qualifies: ConfigMap data is not confidential
-// in Kubernetes and the model needs it to explain configuration problems.
 func redactSensitiveResourceData(resource resourceInfo, obj *unstructured.Unstructured) {
 	kind := strings.ToLower(strings.TrimSpace(resource.Kind))
-	if kind == "secret" {
+	switch kind {
+	case "secret", "configmap":
 		redactObjectMapValues(obj.Object, "data")
 		redactObjectMapValues(obj.Object, "stringData")
 		redactObjectMapValues(obj.Object, "binaryData")
@@ -153,7 +147,7 @@ func redactObjectMapValues(object map[string]interface{}, key string) {
 		return
 	}
 	for k := range valueMap {
-		valueMap[k] = redactedValuePlaceholder
+		valueMap[k] = "***"
 	}
 	object[key] = valueMap
 }
@@ -523,7 +517,9 @@ func asInt64(v interface{}) (int64, bool) {
 	}
 }
 
-// Pod log bounds. maxPodLogBytes is what the model receives. maxPodLogTailLines
+// Pod log bounds. maxPodLogBytes is what the model receives; it stays below
+// every provider's maxToolResultChars, whose head cut would otherwise drop the
+// newest lines this tool deliberately keeps. maxPodLogTailLines
 // bounds the window requested from the kubelet: tail_lines is sent server-side,
 // so an unclamped value makes the kubelet seek back through the whole log file
 // before any byte cap stops the read. It is also what the tool schema advertises,
@@ -534,7 +530,7 @@ func asInt64(v interface{}) (int64, bool) {
 // bytes of the window (where a crash trace lives) the tail has to be reachable,
 // which a cap equal to the output would truncate away.
 const (
-	maxPodLogBytes     = 32 * 1024
+	maxPodLogBytes     = 24 * 1024
 	maxPodLogReadBytes = 8 * maxPodLogBytes
 	maxPodLogTailLines = 2000
 	defaultPodLogTail  = 100
