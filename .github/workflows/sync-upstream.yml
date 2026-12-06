@@ -57,7 +57,7 @@ concurrency:
 env:
   UPSTREAM_URL: ${{ inputs.upstream_url || 'https://github.com/kite-org/kite.git' }}
   UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'main' }}
-  GO_VERSION: "1.26"
+  GO_VERSION: "1.27"
   NODE_VERSION: "24"
 
 jobs:

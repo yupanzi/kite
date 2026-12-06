@@ -10,6 +10,8 @@ import (
 	"github.com/zxh326/kite/pkg/cluster"
 	"github.com/zxh326/kite/pkg/common"
 	"github.com/zxh326/kite/pkg/kube"
+	"github.com/zxh326/kite/pkg/model"
+	"github.com/zxh326/kite/pkg/rbac"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
@@ -29,6 +31,12 @@ func (h *GenericResourceHandler[T, V]) Create(c *gin.Context) {
 		namespace := c.Param("namespace")
 		if namespace != "" && namespace != common.AllNamespaces {
 			resource.SetNamespace(namespace)
+		} else {
+			user := c.MustGet("user").(model.User)
+			if !rbac.CanAccess(user, h.name, string(common.VerbCreate), cs.Name, resource.GetNamespace()) {
+				c.JSON(http.StatusForbidden, gin.H{"error": rbac.NoAccess(user.Key(), string(common.VerbCreate), h.name, resource.GetNamespace(), cs.Name)})
+				return
+			}
 		}
 	}
 
@@ -43,7 +51,7 @@ func (h *GenericResourceHandler[T, V]) Create(c *gin.Context) {
 
 	if err := cs.K8sClient.Create(ctx, resource); err != nil {
 		success, errMsg = false, err.Error()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(k8sErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -67,7 +75,7 @@ func (h *GenericResourceHandler[T, V]) Update(c *gin.Context) {
 		namespacedName = types.NamespacedName{Name: name}
 	}
 	if err := cs.K8sClient.Get(c.Request.Context(), namespacedName, oldObj); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(k8sErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -88,7 +96,7 @@ func (h *GenericResourceHandler[T, V]) Update(c *gin.Context) {
 	ctx := c.Request.Context()
 	if err := cs.K8sClient.Update(ctx, resource); err != nil {
 		errMsg = err.Error()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(k8sErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -127,7 +135,7 @@ func (h *GenericResourceHandler[T, V]) Patch(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(k8sErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -142,7 +150,7 @@ func (h *GenericResourceHandler[T, V]) Patch(c *gin.Context) {
 	patch := client.RawPatch(patchType, patchBytes)
 	if err := cs.K8sClient.Patch(ctx, oldObj, patch); err != nil {
 		errMsg = err.Error()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(k8sErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -169,7 +177,7 @@ func (h *GenericResourceHandler[T, V]) Delete(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(k8sErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 
@@ -199,7 +207,7 @@ func (h *GenericResourceHandler[T, V]) Delete(c *gin.Context) {
 	}
 	if err := cs.K8sClient.Delete(ctx, resource, deleteOptions); err != nil {
 		errMsg = err.Error()
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(k8sErrorStatus(err), gin.H{"error": err.Error()})
 		return
 	}
 

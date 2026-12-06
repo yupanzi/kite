@@ -21,6 +21,7 @@
       "done": "完成",
       "drain": "驱逐",
       "edit": "编辑",
+      "editImage": "编辑镜像",
       "enable": "启用",
       "expand": "展开",
       "expose": "暴露",
@@ -348,6 +349,7 @@
   },
   "sidebar": {
     "groups": {
+      "general": "通用",
       "traffic": "流量",
       "storage": "存储",
       "config": "配置",
@@ -809,6 +811,7 @@
     "tabs": {
       "clusters": "集群",
       "general": "通用",
+      "ai": "AI",
       "oauth": "认证",
       "rbac": "RBAC",
       "users": "用户",
@@ -858,6 +861,15 @@
       "title": "Plugin catalog",
       "description": "用于浏览和安装插件的 Catalog 地址。留空时使用 Kite 官方 Catalog。",
       "url": "Catalog URL"
+    },
+    "allowedImageRegistries": {
+      "title": "允许的内网镜像仓库",
+      "description": "允许在查询镜像标签时访问的内网或私有镜像仓库（每行一个，如 harbor.internal、10.0.0.5:5000、*.corp.local）。公网镜像仓库默认允许。",
+      "managedByConfig": "允许的镜像仓库由配置文件管理，在此处只读。",
+      "form": {
+        "registries": "仓库地址列表",
+        "placeholder": "harbor.internal\n10.0.0.5:5000\n*.corp.local"
+      }
     },
     "runtime": {
       "title": "运行时",
@@ -943,6 +955,7 @@
   },
   "clusterManagement": {
     "title": "集群管理",
+    "impersonateBadge": "身份模拟",
     "actions": {
       "add": "添加集群",
       "import": "导入集群",
@@ -1010,7 +1023,12 @@
       "prometheusUrlPlaceholder": "https://prometheus.example.com",
       "clusterAgentDescription": "先创建集群，然后在目标集群内运行生成的命令。",
       "enabled": "启用",
-      "isDefault": "设为默认"
+      "isDefault": "设为默认",
+      "impersonate": "Kubernetes 身份模拟",
+      "impersonateDescription": "将当前 Kite 用户及用户组透传至 Kubernetes API Server，以启用原生 RBAC 鉴权与审计日志",
+      "impersonateUsernamePrefix": "用户名前缀",
+      "impersonateGroupsPrefix": "用户组前缀",
+      "impersonatePrefixPlaceholder": "例如：oidc:"
     }
   },
   "oauthManagement": {
@@ -1185,6 +1203,92 @@
     "forceDelete": "强制删除（Grace Period 设为 0）",
     "finalizerNote": "如果存在 Finalizer，资源 3 秒内未删除时将自动清理 Finalizer",
     "deleting": "删除中..."
+  },
+  "aiManagement": {
+    "form": {
+      "provider": "模型提供方"
+    },
+    "messages": {
+      "updated": "AI 设置已更新"
+    }
+  },
+  "aiWorkspace": {
+    "title": "AI",
+    "newThread": "新建会话",
+    "openWorkspace": "全屏打开",
+    "toggleSidebar": "切换会话列表",
+    "inspectorTitle": "K8s 检查器",
+    "emptyThreads": "暂无排查记录，新建会话以开始诊断集群问题。",
+    "welcomeTitle": "Kite AI",
+    "welcomeSubtitle": "排查异常 Pod、查看集群事件与监控指标，并在应用变更前审查 YAML Diff。",
+    "composerPlaceholder": "随便问点什么... 输入 @ 引用资源",
+    "modeReadonly": "只读诊断",
+    "modeOperate": "允许变更",
+    "readonlyTooltip": "只读诊断模式：禁用所有集群变更与容器执行操作",
+    "readwriteTooltip": "操作模式：允许变更，执行前需审查 YAML Diff 并手动确认",
+    "mentionResource": "引用 Kubernetes 资源",
+    "resource": "引用资源",
+    "searchResourcesPlaceholder": "搜索 Pod、Deployment、Service...",
+    "noMatchingResources": "未找到匹配资源",
+    "inspectOutput": "在右侧检查器中查看",
+    "approvalRequired": "需要确认变更",
+    "reviewDiff": "审查 YAML Diff",
+    "diffSubtitle": "集群当前状态（左）与拟应用变更（右）",
+    "diffUnavailableOnError": "由于 Dry-Run 失败，无法生成变更预览。",
+    "noDiffContent": "暂无可展示的变更内容。",
+    "confirmMutationHint": "请审查变更内容后再应用到集群",
+    "noToolSelected": "点击对话中的任意工具步骤，即可在此查看详细参数、YAML 或日志输出。",
+    "noResourcesTouched": "本次排查过程中涉及的 Kubernetes 资源将自动汇总在此处。",
+    "disabledTitle": "尚未启用 AI",
+    "disabledDescription": "请在设置中配置 OpenAI 或 Anthropic 模型提供方，即可使用 Kite AI 排查集群问题。",
+    "tabs": {
+      "diff": "YAML Diff",
+      "output": "工具输出",
+      "resources": "涉及资源"
+    },
+    "selectModel": "选择模型",
+    "searchModelsPlaceholder": "搜索模型...",
+    "noMatchingModels": "未找到匹配模型",
+    "effort": "推理强度",
+    "effortDefault": "默认",
+    "effortLow": "低",
+    "effortMedium": "中",
+    "effortHigh": "高",
+    "attachFile": "附加 YAML、日志或文本文件",
+    "chart": "图表",
+    "source": "源码",
+    "chartTitle": "图表",
+    "showChart": "查看图表",
+    "showSource": "查看源码",
+    "trace": {
+      "runningSummary": "正在排查（{{completed}}/{{total}}）…",
+      "completedSummary": "已完成 {{count}} 步排查",
+      "signalsFound": "发现 {{count}} 处异常",
+      "errorsFound": "{{count}} 步失败",
+      "allNamespaces": "全部命名空间",
+      "getResourceRunning": "正在获取 {{kind}} 状态…",
+      "getResourceDone": "获取 {{kind}} 状态",
+      "describeResourceRunning": "正在检查 {{kind}} 详情与事件…",
+      "describeResourceDone": "检查 {{kind}} 详情与事件",
+      "listEventsRunning": "正在检索集群 Events…",
+      "listEventsDone": "检索集群 Events",
+      "listResourcesRunning": "正在列出 {{kind}}…",
+      "listResourcesDone": "列出 {{kind}}",
+      "getPodLogsRunning": "正在拉取容器日志…",
+      "getPodLogsDone": "拉取容器日志",
+      "getPreviousLogsRunning": "正在拉取上一实例日志…",
+      "getPreviousLogsDone": "拉取上一实例日志",
+      "clusterOverviewRunning": "正在获取集群概览…",
+      "clusterOverviewDone": "获取集群概览",
+      "promMemoryRunning": "正在查询内存指标…",
+      "promMemoryDone": "查询内存指标",
+      "promCpuRunning": "正在查询 CPU 指标…",
+      "promCpuDone": "查询 CPU 指标",
+      "promNetworkRunning": "正在查询网络指标…",
+      "promNetworkDone": "查询网络指标",
+      "promGenericRunning": "正在查询监控指标…",
+      "promGenericDone": "查询监控指标"
+    }
   },
   "aiChat": {
     "disclaimer": "AI 回复仅供参考，请仔细核实。",
@@ -1473,6 +1577,7 @@
     }
   },
   "plugins": {
+    "navLabel": "插件",
     "providedBy": "由 {{name}} 插件提供",
     "previewReadme": "预览 {{name}} README",
     "loadingReadme": "正在加载 README…",
@@ -1483,7 +1588,28 @@
     "plugin": "插件",
     "installed": "已安装插件",
     "catalog": "插件目录",
+    "community": "社区插件",
+    "catalogListed": "插件目录收录",
+    "resultCount": "共 {{count}} 个插件",
+    "pageSize": "每页插件数",
+    "perPage": "每页 {{count}} 个",
+    "previousPage": "上一页",
+    "nextPage": "下一页",
+    "communityWarning": "社区插件由社区用户开发，未经 Kite 审核，Kite 不保证其安全性。插件会使用你的 Kite 访问权限运行，请仅安装来自可信作者的插件。",
+    "publishedBy": "由 @{{name}} 发布",
+    "loadingCatalog": "正在加载插件目录…",
+    "npmUpdateRequestFailed": "{{registry}} 返回 HTTP {{status}}",
+    "npmUpdateInvalid": "安装源返回的包信息无效",
+    "loadingCommunity": "正在发现社区插件…",
+    "npmSearchFailed": "npmjs 搜索返回 HTTP {{status}}",
+    "npmSearchInvalid": "npmjs 返回的搜索结果无效",
+    "communityLoadFailed": "加载社区插件失败：{{error}}",
     "upload": "从文件安装",
+    "installFromNpm": "从 npm 安装",
+    "npmDescription": "输入公开的 npm 包名，安装其 latest 版本。",
+    "npmPackageName": "包名",
+    "npmPackagePlaceholder": "my-plugin 或 @scope/my-plugin",
+    "npmRegistry": "安装源",
     "emptyInstalled": "尚未安装插件。",
     "emptyCatalog": "Catalog 中暂无可用插件。",
     "search": "搜索插件",
@@ -1504,6 +1630,8 @@
     "noResults": "暂无数据。",
     "requestFailed": "资源加载失败。",
     "refreshCatalog": "刷新目录",
+    "checkUpdates": "检查更新",
+    "updateCheckFailed": "检查更新失败：{{error}}",
     "working": "正在应用插件变更…",
     "noSearchResults": "没有符合搜索条件的插件。",
     "update": "更新",
@@ -1517,5 +1645,39 @@
   "secret": {
     "showBase64": "显示 Base64",
     "decodeValues": "解码值"
+  },
+  "logViewer": {
+    "title": "日志",
+    "reconnecting": "正在重新连接…",
+    "tailLines": "日志行数",
+    "allLines": "全部",
+    "previousContainer": "上一个容器",
+    "filter": "筛选日志…",
+    "theme": "日志主题",
+    "settings": "日志设置",
+    "wordWrap": "自动换行",
+    "lineNumbers": "显示行号",
+    "timestamps": "显示时间戳",
+    "fontSize": "字体大小",
+    "shortcuts": "键盘快捷键",
+    "search": "查找日志",
+    "fullscreen": "进入全屏",
+    "exitFullscreen": "退出全屏",
+    "increaseFont": "增大字体",
+    "decreaseFont": "缩小字体",
+    "resetFont": "重置字体",
+    "clear": "清空日志",
+    "download": "下载当前显示的日志",
+    "close": "关闭日志",
+    "loading": "正在加载编辑器…",
+    "newLines": "{{count}} 条新日志",
+    "lines": "{{count}} 行",
+    "searchHint": "⌘ / Ctrl + F 查找"
+  },
+  "namespaceSelector": {
+    "searchPlaceholder": "搜索...",
+    "enterPlaceholder": "输入命名空间名称...",
+    "useCustom": "使用命名空间 \"{{name}}\"",
+    "invalidName": "仅支持小写字母、数字和连字符（-）。"
   }
 }

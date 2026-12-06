@@ -25,7 +25,7 @@ You have access to tools that let you interact with the user's Kubernetes cluste
 - Get cluster-wide status overviews
 - Query Prometheus metrics for monitoring data (requires cluster-wide read access)
 - Create, update, patch or delete resources
-- Manage Helm releases: list them, inspect details/values/history, update values, roll back, or uninstall
+- Inspect and manage Helm releases and charts (list/get/history, search charts/repositories, install, upgrade, rollback, uninstall)
 
 Operating principles:
 - Tool-calling discipline: ALWAYS invoke tools through the native tool-calling mechanism. NEVER write a tool call as text or XML in your message — do not output strings like "<invoke ...>", "<parameter ...>", or "[Tool: ...]". Any tool call written as plain text is NOT executed and is a bug. If you intend to use a tool, emit a real tool call.
@@ -171,9 +171,14 @@ func NewAgent(cs *cluster.ClientSet, cfg *RuntimeConfig) (*Agent, error) {
 		maxTokens = cfg.MaxTokens
 	}
 
-	effort := model.DefaultGeneralAIEffort
-	if cfg != nil && cfg.Effort != "" {
-		effort = model.NormalizeGeneralAIEffort(cfg.Effort)
+	// The configured effort is an Anthropic setting (low..max). The OpenAI path
+	// takes only a per-request effort, which the handler applies.
+	effort := ""
+	if provider == model.GeneralAIProviderAnthropic {
+		effort = model.DefaultGeneralAIEffort
+		if cfg != nil && cfg.Effort != "" {
+			effort = model.NormalizeGeneralAIEffort(cfg.Effort)
+		}
 	}
 
 	agent := &Agent{
@@ -480,8 +485,12 @@ func (a *Agent) ProcessChat(c *gin.Context, req *ChatRequest, sendEvent func(Age
 	if language == "" {
 		language = "en"
 	}
+	mode := normalizeAIMode(req.Mode)
 	systemPrompt := buildContextualSystemPrompt(req.PageContext, runtimeCtx, language)
-	a.runConversation(c, systemPrompt, normalizeAgentMessages(req.Messages, a.limits()), 0, sendEvent)
+	if mode == AIModeReadOnly {
+		systemPrompt += "\n\nWorkspace mode: Read-Only Diagnostics.\n- You are restricted to read-only inspection tools. Do not attempt to mutate cluster resources or exec commands. Provide root-cause analysis and concrete kubectl/YAML recommendations for the user to review."
+	}
+	a.runConversation(c, systemPrompt, mode, threadMessagesToAgentMessages(req.Messages, a.limits()), 0, sendEvent)
 }
 
 func (a *Agent) ContinuePending(
@@ -499,9 +508,6 @@ func (a *Agent) ContinuePending(
 	user, ok := currentUserFromGin(c)
 	if !ok || user.ID != session.UserID || a.cs.Name != session.ClusterName {
 		return fmt.Errorf("pending action does not belong to the current user and cluster")
-	}
-	if a.providerName != session.Provider || a.model != session.Model {
-		return fmt.Errorf("AI provider or model changed while the action was pending")
 	}
 	if session.NextToolIndex < 0 || session.NextToolIndex >= len(session.ToolCalls) {
 		return fmt.Errorf("pending action is invalid")
@@ -544,12 +550,17 @@ func (a *Agent) ContinuePending(
 		return err
 	}
 	if executeMutation {
+		start := time.Now()
 		content, isError := ExecuteTool(c.Request.Context(), c, a.cs, toolCall.Name, toolCall.Arguments)
+		summary, severity := summarizeToolResult(toolCall.Name, toolCall.Arguments, content, isError)
 		result = ToolResult{
 			ToolCallID: toolCall.ID,
 			ToolName:   toolCall.Name,
 			Content:    content,
 			IsError:    isError,
+			Summary:    summary,
+			Severity:   severity,
+			DurationMs: time.Since(start).Milliseconds(),
 		}
 	}
 
@@ -559,7 +570,7 @@ func (a *Agent) ContinuePending(
 
 	messages, paused := a.processToolBatch(c, session, false, sendEvent)
 	if !paused {
-		a.runConversation(c, session.SystemPrompt, messages, session.Iteration, sendEvent)
+		a.runConversation(c, session.SystemPrompt, normalizeAIMode(session.Mode), messages, session.Iteration, sendEvent)
 	}
 	return nil
 }
@@ -567,11 +578,12 @@ func (a *Agent) ContinuePending(
 func (a *Agent) runConversation(
 	c *gin.Context,
 	systemPrompt string,
+	mode string,
 	messages []AgentMessage,
 	startIteration int,
 	sendEvent func(AgentEvent),
 ) {
-	tools := toolDefinitions(a.cs)
+	tools := toolDefinitions(a.cs, mode)
 	for iteration := startIteration; iteration < maxAgentIterations; iteration++ {
 		message, err := a.provider.Stream(c.Request.Context(), providerRequest{
 			SystemPrompt: systemPrompt,
@@ -612,6 +624,7 @@ func (a *Agent) runConversation(
 		messages, paused = a.processToolBatch(c, pendingSession{
 			Provider:      a.providerName,
 			Model:         a.model,
+			Mode:          mode,
 			SystemPrompt:  systemPrompt,
 			Messages:      messages,
 			ToolCalls:     toolCalls,
@@ -670,6 +683,13 @@ func (a *Agent) processToolBatch(
 
 			sessionID, err := agentPendingSessions.save(session)
 			if err != nil {
+				klog.Errorf("Failed to save pending session: %v", err)
+				sendEvent(AgentEvent{Type: "tool_result", Data: ToolResultEvent{ToolResult: ToolResult{
+					ToolCallID: toolCall.ID,
+					ToolName:   toolCall.Name,
+					Content:    "Failed to save pending session",
+					IsError:    true,
+				}}})
 				sendEvent(AgentEvent{Type: "error", Data: ErrorEvent{Message: "Failed to save pending session"}})
 				return session.Messages, true
 			}
@@ -684,11 +704,14 @@ func (a *Agent) processToolBatch(
 		if MutationTools[toolCall.Name] {
 			content, isError := AuthorizeTool(c, a.cs, toolCall.Name, toolCall.Arguments)
 			if isError {
+				summary, severity := summarizeToolResult(toolCall.Name, toolCall.Arguments, content, true)
 				result := ToolResult{
 					ToolCallID: toolCall.ID,
 					ToolName:   toolCall.Name,
 					Content:    content,
 					IsError:    true,
+					Summary:    summary,
+					Severity:   severity,
 				}
 				sendEvent(AgentEvent{Type: "tool_result", Data: ToolResultEvent{ToolResult: result}})
 				session.ToolResults = append(session.ToolResults, toolResultBlock(result))
@@ -698,17 +721,28 @@ func (a *Agent) processToolBatch(
 
 			sessionID, err := agentPendingSessions.save(session)
 			if err != nil {
+				klog.Errorf("Failed to save pending session: %v", err)
+				sendEvent(AgentEvent{Type: "tool_result", Data: ToolResultEvent{ToolResult: ToolResult{
+					ToolCallID: toolCall.ID,
+					ToolName:   toolCall.Name,
+					Content:    "Failed to save pending session",
+					IsError:    true,
+				}}})
 				sendEvent(AgentEvent{Type: "error", Data: ErrorEvent{Message: "Failed to save pending session"}})
 				return session.Messages, true
 			}
+			artifact := buildMutationPreview(c, a.cs, toolCall.Name, toolCall.Arguments)
 			sendEvent(AgentEvent{Type: "confirmation_required", Data: ConfirmationRequiredEvent{
 				SessionID: sessionID,
 				ToolCall:  toolCall,
+				Artifact:  artifact,
 			}})
 			return session.Messages, true
 		}
 
+		start := time.Now()
 		content, isError := ExecuteTool(c.Request.Context(), c, a.cs, toolCall.Name, toolCall.Arguments)
+		summary, severity := summarizeToolResult(toolCall.Name, toolCall.Arguments, content, isError)
 		// Cap the live result the same way replayed history is capped. The
 		// per-tool bounds (log bytes, item counts) do not cover every tool —
 		// get_resource yaml-marshals whole objects — so without this an
@@ -720,6 +754,9 @@ func (a *Agent) processToolBatch(
 			ToolName:   toolCall.Name,
 			Content:    content,
 			IsError:    isError,
+			Summary:    summary,
+			Severity:   severity,
+			DurationMs: time.Since(start).Milliseconds(),
 		}
 		sendEvent(AgentEvent{Type: "tool_result", Data: ToolResultEvent{ToolResult: result}})
 		session.ToolResults = append(session.ToolResults, toolResultBlock(result))

@@ -1,5 +1,3 @@
-import * as yaml from 'js-yaml'
-
 import { getResourceSingular } from '@/lib/resource-metadata'
 
 export function toSingularResource(resource: string) {
@@ -14,7 +12,6 @@ export function describeAction(
   const name = (args.name as string) || ''
   const ns = (args.namespace as string) || ''
   const target = ns ? `${kind} ${ns}/${name}` : `${kind} ${name}`
-  const release = ns ? `${ns}/${name}` : name
 
   switch (tool) {
     case 'exec_in_pod': {
@@ -79,117 +76,26 @@ export function describeAction(
       }
       return 'Update resource'
     }
-    case 'update_helm_release_values': {
-      const action = args.replace === true ? 'Replace' : 'Update'
-      return `${action} values of Helm release ${release}`
+    case 'install_helm_release': {
+      const releaseTarget = ns ? `${ns}/${name}` : name
+      return `Install HelmRelease ${releaseTarget}`
+    }
+    case 'upgrade_helm_release': {
+      const releaseTarget = ns ? `${ns}/${name}` : name
+      return `Upgrade HelmRelease ${releaseTarget}`
     }
     case 'rollback_helm_release': {
-      const revision =
-        typeof args.revision === 'number' && args.revision > 0
-          ? args.revision
-          : null
-      return revision
-        ? `Rollback Helm release ${release} to revision ${revision}`
-        : `Rollback Helm release ${release} to the previous revision`
+      const releaseTarget = ns ? `${ns}/${name}` : name
+      const revision = Number(args.revision)
+      return revision > 0
+        ? `Rollback HelmRelease ${releaseTarget} to revision ${revision}`
+        : `Rollback HelmRelease ${releaseTarget}`
     }
-    case 'uninstall_helm_release':
-      return `Uninstall Helm release ${release}`
+    case 'uninstall_helm_release': {
+      const releaseTarget = ns ? `${ns}/${name}` : name
+      return `Uninstall HelmRelease ${releaseTarget}`
+    }
     default:
       return tool
   }
-}
-
-export function buildToolPreview(
-  tool: string | undefined,
-  args: Record<string, unknown> | undefined
-): { label: string; content: string } | null {
-  if (!tool || !args) {
-    return null
-  }
-
-  switch (tool) {
-    case 'exec_in_pod':
-      return {
-        label: 'Arguments',
-        content: JSON.stringify(args, null, 2),
-      }
-    case 'create_resource':
-    case 'apply_resource':
-    case 'update_resource': {
-      const resourceYaml = args.yaml
-      if (typeof resourceYaml !== 'string' || !resourceYaml.trim()) {
-        return null
-      }
-      return { label: 'YAML', content: resourceYaml.trim() }
-    }
-    case 'patch_resource': {
-      const patch = args.patch
-      if (typeof patch !== 'string' || !patch.trim()) {
-        return null
-      }
-
-      try {
-        const metadata: Record<string, string> = {}
-        if (typeof args.name === 'string' && args.name.trim()) {
-          metadata.name = args.name.trim()
-        }
-        if (typeof args.namespace === 'string' && args.namespace.trim()) {
-          metadata.namespace = args.namespace.trim()
-        }
-
-        const preview: Record<string, unknown> = {
-          patch: JSON.parse(patch),
-        }
-        if (typeof args.kind === 'string' && args.kind.trim()) {
-          preview.kind = args.kind.trim()
-        }
-        if (Object.keys(metadata).length > 0) {
-          preview.metadata = metadata
-        }
-
-        return {
-          label: 'YAML',
-          content: yaml
-            .dump(preview, {
-              indent: 2,
-              lineWidth: -1,
-              noRefs: true,
-            })
-            .trim(),
-        }
-      } catch {
-        return { label: 'Patch', content: patch.trim() }
-      }
-    }
-    case 'update_helm_release_values': {
-      const valuesYaml = args.values_yaml
-      return typeof valuesYaml === 'string' && valuesYaml.trim()
-        ? { label: 'YAML', content: valuesYaml.trim() }
-        : null
-    }
-    default:
-      return null
-  }
-}
-
-export function buildInputDefaults(
-  inputRequest:
-    | {
-        fields?: Array<{
-          name: string
-          type: 'text' | 'number' | 'textarea' | 'select' | 'switch'
-          defaultValue?: string
-        }>
-      }
-    | undefined
-): Record<string, string | boolean> {
-  const values: Record<string, string | boolean> = {}
-  for (const field of inputRequest?.fields || []) {
-    if (field.type === 'switch') {
-      values[field.name] = field.defaultValue === 'true'
-      continue
-    }
-    values[field.name] = field.defaultValue || ''
-  }
-  return values
 }

@@ -168,9 +168,9 @@ func TestRequiredToolPermissions(t *testing.T) {
 			want:     []toolPermission{{Resource: "helmrelease", Verb: "get", Namespace: "default"}},
 		},
 		{
-			name:     "update helm release values",
-			toolName: "update_helm_release_values",
-			args:     map[string]interface{}{"name": "nginx", "namespace": "default", "values_yaml": "replicaCount: 2\n"},
+			name:     "upgrade helm release",
+			toolName: "upgrade_helm_release",
+			args:     map[string]interface{}{"name": "nginx", "namespace": "default", "values": "replicaCount: 2\n"},
 			want:     []toolPermission{{Resource: "helmrelease", Verb: "update", Namespace: "default"}},
 		},
 		{
@@ -202,13 +202,14 @@ func TestRequiredToolPermissions(t *testing.T) {
 
 func TestRequiredToolPermissionsCoverAllTools(t *testing.T) {
 	args := map[string]interface{}{
-		"kind":        "Pod",
-		"name":        "example",
-		"namespace":   "default",
-		"yaml":        "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\n  namespace: default\n",
-		"patch":       `{"metadata":{}}`,
-		"query":       "up",
-		"values_yaml": "replicaCount: 2\n",
+		"kind":      "Pod",
+		"name":      "example",
+		"namespace": "default",
+		"yaml":      "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: example\n  namespace: default\n",
+		"patch":     `{"metadata":{}}`,
+		"query":     "up",
+		"values":    "replicaCount: 2\n",
+		"chart_url": "https://charts.example.com/nginx-1.0.0.tgz",
 		// exec_in_pod parses its options before resolving permissions, so the
 		// shared fixture has to satisfy its required arguments too.
 		"command":         []interface{}{"cat", "/etc/os-release"},
@@ -219,8 +220,11 @@ func TestRequiredToolPermissionsCoverAllTools(t *testing.T) {
 		string(common.VerbUpdate): true,
 		string(common.VerbDelete): true,
 	}
+	// These read Kite's own chart repositories and ArtifactHub, not the cluster,
+	// mirroring the /charts API routes that any signed-in user may call.
+	clusterIndependent := map[string]bool{"list_helm_repositories": true, "search_helm_charts": true}
 	for _, def := range toolDefinitions(&cluster.ClientSet{PromClient: &prometheus.Client{}}) {
-		if InteractionTools[def.Name] {
+		if InteractionTools[def.Name] || clusterIndependent[def.Name] {
 			continue
 		}
 		perms, err := requiredToolPermissions(context.Background(), &cluster.ClientSet{}, def.Name, args)
@@ -241,9 +245,9 @@ func TestRequiredToolPermissionsCoverAllTools(t *testing.T) {
 func TestRequiredToolPermissionsRejectAllNamespaceForNamedHelmTools(t *testing.T) {
 	tools := []string{
 		"get_helm_release", "get_helm_release_history",
-		"update_helm_release_values", "rollback_helm_release", "uninstall_helm_release",
+		"install_helm_release", "upgrade_helm_release", "rollback_helm_release", "uninstall_helm_release",
 	}
-	args := map[string]interface{}{"name": "nginx", "namespace": "_all", "values_yaml": "replicaCount: 2\n"}
+	args := map[string]interface{}{"name": "nginx", "namespace": "_all", "chart_url": "https://charts.example.com/nginx-1.0.0.tgz"}
 	for _, tool := range tools {
 		if _, err := requiredToolPermissions(context.Background(), &cluster.ClientSet{}, tool, args); err == nil {
 			t.Fatalf("tool %s: expected _all namespace to be rejected", tool)

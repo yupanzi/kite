@@ -20,6 +20,9 @@ export interface ClusterCreateRequest {
   prometheusURL?: string
   inCluster?: boolean
   clusterAgent?: boolean
+  impersonate?: boolean
+  impersonateUsernamePrefix?: string
+  impersonateGroupsPrefix?: string
   isDefault?: boolean
 }
 
@@ -374,6 +377,8 @@ export interface GeneralSetting {
   nodeTerminalImage: string
   clusterAgentImage: string
   pluginCatalogUrl: string
+  allowedImageRegistriesManaged: boolean
+  allowedImageRegistries: string[]
   enableAnalytics: boolean
   enableVersionCheck: boolean
   passwordLoginDisabled: boolean
@@ -395,6 +400,7 @@ export interface GeneralSettingUpdateRequest {
   nodeTerminalImage?: string
   clusterAgentImage?: string
   pluginCatalogUrl?: string
+  allowedImageRegistries?: string[]
   enableAnalytics?: boolean
   enableVersionCheck?: boolean
   passwordLoginDisabled?: boolean

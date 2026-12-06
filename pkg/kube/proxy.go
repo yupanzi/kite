@@ -32,14 +32,7 @@ func HandleProxy(c *gin.Context, client *K8sClient, kind, namespace, name, proxy
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to create proxy request"})
 		return
 	}
-	req.Header = cloneHeader(c.Request.Header)
-	req.Header.Del("Authorization")
-	req.Header.Del("Cookie")
-	req.Header.Del("Connection")
-	req.Header.Del("Upgrade")
-	req.Header.Del("Keep-Alive")
-	req.Header.Del("Proxy-Connection")
-	req.Header.Del("Transfer-Encoding")
+	req.Header = sanitizeProxyRequestHeaders(c.Request.Header)
 
 	resp, err := httpClient.Do(req)
 
@@ -52,7 +45,23 @@ func HandleProxy(c *gin.Context, client *K8sClient, kind, namespace, name, proxy
 		_ = resp.Body.Close()
 	}()
 
-	copyHeader(c.Writer.Header(), resp.Header)
+	header := c.Writer.Header()
+	copyHeader(header, resp.Header)
+	// Upstream content is untrusted but served on Kite's origin: drop headers the
+	// browser applies to the whole origin and sandbox the document into an opaque
+	// origin so it cannot use the viewer's Kite session.
+	for k := range header {
+		if strings.HasPrefix(strings.ToLower(k), "access-control-") {
+			header.Del(k)
+		}
+	}
+	header.Del("Set-Cookie")
+	header.Del("Clear-Site-Data")
+	header.Del("Strict-Transport-Security")
+	header.Del("Service-Worker-Allowed")
+	header.Del("Content-Security-Policy-Report-Only")
+	header.Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads")
+	header.Set("X-Content-Type-Options", "nosniff")
 	c.Writer.WriteHeader(resp.StatusCode)
 	if _, err := io.Copy(c.Writer, resp.Body); err != nil {
 		if !errors.Is(err, context.Canceled) {
@@ -97,6 +106,23 @@ func buildProxyURL(host, kind, namespace, name, proxyPath, rawQuery string) (str
 	}
 	u.RawQuery = query.Encode()
 	return u.String(), nil
+}
+
+func sanitizeProxyRequestHeaders(h http.Header) http.Header {
+	sanitized := cloneHeader(h)
+	sanitized.Del("Authorization")
+	sanitized.Del("Cookie")
+	sanitized.Del("Connection")
+	sanitized.Del("Upgrade")
+	sanitized.Del("Keep-Alive")
+	sanitized.Del("Proxy-Connection")
+	sanitized.Del("Transfer-Encoding")
+	for k := range sanitized {
+		if strings.HasPrefix(strings.ToLower(k), "impersonate-") {
+			sanitized.Del(k)
+		}
+	}
+	return sanitized
 }
 
 func cloneHeader(h http.Header) http.Header {

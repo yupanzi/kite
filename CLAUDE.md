@@ -66,11 +66,16 @@ control model behaviour and they are not interchangeable:
 - `AIEffort` (`output_config.effort`) is the reasoning-depth knob and the only
   one: `budget_tokens` is removed on current models and returns 400. Levels are
   `low`/`medium`/`high`/`xhigh`/`max`, default `xhigh`. Anthropic path only.
+  Upstream's AI Workspace has its own per-message effort picker
+  (`low`/`medium`/`high`, sent as `effort` on chat requests): a picked level
+  overrides `AIEffort` for that request, "Default" falls back to it, and on the
+  OpenAI path only the picked level is ever sent (`NewAgent` leaves the
+  configured effort empty there).
 
 Both can be managed by the config file's `ai` section (upstream #758). A
 managed section is enforced in three places — `applyAI` in `internal/config.go`,
 the `IsSectionManaged("ai")` check in `pkg/settings/handler.go`, and
-`isAIManaged` in `general-management.tsx` — and upstream only lists its own
+`isAIManaged` in `ai-management.tsx` — and upstream only lists its own
 fields there. A fork-only AI setting must be added to all three, or it stays
 editable while the page says the section is read-only.
 

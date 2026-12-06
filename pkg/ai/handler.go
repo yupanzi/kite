@@ -39,10 +39,17 @@ func HandleChat(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "No cluster selected"})
 		return
 	}
+	if modelOverride := strings.TrimSpace(req.Model); modelOverride != "" {
+		cfg.Model = modelOverride
+	}
 	agent, err := NewAgent(clientSet, cfg)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to create AI agent: %v", err)})
 		return
+	}
+	// A per-request effort overrides the configured one; "Default" sends none.
+	if effort := normalizeEffort(req.Effort); effort != "" {
+		agent.effort = effort
 	}
 
 	sendEvent, stopKeepalive := prepareSSE(c)
@@ -59,6 +66,8 @@ func HandleChat(c *gin.Context) {
 type ContinueRequest struct {
 	SessionID string                 `json:"sessionId"`
 	Action    string                 `json:"action"`
+	Model     string                 `json:"model,omitempty"`
+	Effort    string                 `json:"effort,omitempty"`
 	Values    map[string]interface{} `json:"values,omitempty"`
 }
 
@@ -94,10 +103,17 @@ func HandleContinue(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "No cluster selected"})
 		return
 	}
+	if modelOverride := strings.TrimSpace(req.Model); modelOverride != "" {
+		cfg.Model = modelOverride
+	}
 	agent, err := NewAgent(clientSet, cfg)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to create AI agent: %v", err)})
 		return
+	}
+	// A per-request effort overrides the configured one; "Default" sends none.
+	if effort := normalizeEffort(req.Effort); effort != "" {
+		agent.effort = effort
 	}
 
 	sendEvent, stopKeepalive := prepareSSE(c)

@@ -627,6 +627,9 @@ export interface Cluster {
   clusterAgent: boolean
   clusterAgentVersion?: string
   connected: boolean
+  impersonate?: boolean
+  impersonateUsernamePrefix?: string
+  impersonateGroupsPrefix?: string
   isDefault: boolean
   createdAt: string
   updatedAt: string
@@ -737,6 +740,19 @@ export interface ResourceHistoryResponse {
     hasNextPage: boolean
     hasPrevPage: boolean
   }
+}
+
+export interface PodExecRequest {
+  command: string[]
+  container?: string
+  timeoutSeconds?: number
+}
+
+export interface PodExecResponse {
+  stdout: string
+  stderr: string
+  truncated: boolean
+  exitCode: number
 }
 
 export type WorkloadRevisionResourceType =

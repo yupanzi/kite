@@ -27,21 +27,21 @@ func TestRedactHelmValues(t *testing.T) {
 		"imagePullSecrets": []interface{}{map[string]interface{}{"name": "regcred"}},
 	}
 
-	got := redactHelmValues(values)
+	got := redactHelmValues(values, false)
 	want := map[string]interface{}{
 		"replicaCount": 2,
 		"image":        map[string]interface{}{"tag": "1.2.3"},
 		"auth": map[string]interface{}{
-			"postgresPassword": "***",
+			"postgresPassword": redactedHelmValue,
 			"username":         "admin",
 		},
 		"credentials": map[string]interface{}{
-			"user": "***",
-			"pass": "***",
+			"user": redactedHelmValue,
+			"pass": redactedHelmValue,
 		},
-		"api_key": "***",
-		"tokens":  []interface{}{"***", "***"},
-		"smtp":    map[string]interface{}{"pass": "***"},
+		"api_key": redactedHelmValue,
+		"tokens":  []interface{}{redactedHelmValue, redactedHelmValue},
+		"smtp":    map[string]interface{}{"pass": redactedHelmValue},
 		"ingress": map[string]interface{}{
 			"tls": []interface{}{map[string]interface{}{"secretName": "tls-cert"}},
 		},
@@ -58,10 +58,10 @@ func TestRedactHelmValues(t *testing.T) {
 }
 
 func TestContainsRedactedHelmValue(t *testing.T) {
-	if !containsRedactedHelmValue(map[string]interface{}{"auth": map[string]interface{}{"password": "***"}}) {
+	if !containsRedactedHelmValue(map[string]interface{}{"auth": map[string]interface{}{"password": redactedHelmValue}}) {
 		t.Fatalf("expected nested placeholder to be detected")
 	}
-	if !containsRedactedHelmValue(map[string]interface{}{"tokens": []interface{}{"***"}}) {
+	if !containsRedactedHelmValue(map[string]interface{}{"tokens": []interface{}{redactedHelmValue}}) {
 		t.Fatalf("expected placeholder in list to be detected")
 	}
 	if containsRedactedHelmValue(map[string]interface{}{"auth": map[string]interface{}{"password": "hunter2"}}) {
@@ -81,7 +81,7 @@ func TestHelmRevisionFromArgs(t *testing.T) {
 		{name: "integer number", args: map[string]interface{}{"revision": float64(3)}, want: 3},
 		{name: "string is rejected", args: map[string]interface{}{"revision": "3"}, wantErr: true},
 		{name: "fractional is rejected", args: map[string]interface{}{"revision": 3.7}, wantErr: true},
-		{name: "zero is rejected", args: map[string]interface{}{"revision": float64(0)}, wantErr: true},
+		{name: "zero means the previous revision", args: map[string]interface{}{"revision": float64(0)}, want: 0},
 		{name: "negative is rejected", args: map[string]interface{}{"revision": float64(-1)}, wantErr: true},
 		{name: "overflowing number is rejected", args: map[string]interface{}{"revision": 1e308}, wantErr: true},
 	}

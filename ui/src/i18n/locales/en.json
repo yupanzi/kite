@@ -21,6 +21,7 @@
       "done": "Done",
       "drain": "Drain",
       "edit": "Edit",
+      "editImage": "Edit image",
       "enable": "Enable",
       "expand": "Expand",
       "expose": "Expose",
@@ -348,6 +349,7 @@
   },
   "sidebar": {
     "groups": {
+      "general": "General",
       "traffic": "traffic",
       "storage": "storage",
       "config": "config",
@@ -799,6 +801,7 @@
     "tabs": {
       "clusters": "Cluster",
       "general": "General",
+      "ai": "AI",
       "oauth": "Authentication",
       "rbac": "RBAC",
       "users": "User"
@@ -847,6 +850,15 @@
       "title": "Plugin catalog",
       "description": "Catalog URL for browsing and installing plugins. Leave empty to use the official Kite catalog.",
       "url": "Catalog URL"
+    },
+    "allowedImageRegistries": {
+      "title": "Allowed Private Image Registries",
+      "description": "Allow image tag lookups against private or internal registries (one per line, e.g. harbor.internal, 10.0.0.5:5000, *.corp.local). Public registries are allowed by default.",
+      "managedByConfig": "Allowed image registries are managed by the configuration file and are read-only here.",
+      "form": {
+        "registries": "Registries",
+        "placeholder": "harbor.internal\n10.0.0.5:5000\n*.corp.local"
+      }
     },
     "runtime": {
       "title": "Runtime",
@@ -932,6 +944,7 @@
   },
   "clusterManagement": {
     "title": "Cluster Management",
+    "impersonateBadge": "Impersonate",
     "actions": {
       "add": "Add Cluster",
       "import": "Import Clusters",
@@ -999,7 +1012,12 @@
       "prometheusUrlPlaceholder": "https://prometheus.example.com",
       "clusterAgentDescription": "Create the cluster first, then run the generated command inside the target cluster.",
       "enabled": "Enabled",
-      "isDefault": "Set as Default"
+      "isDefault": "Set as Default",
+      "impersonate": "Kubernetes Impersonation",
+      "impersonateDescription": "Forward the current Kite user and groups to the Kubernetes API server for native RBAC and audit logging",
+      "impersonateUsernamePrefix": "Username Prefix",
+      "impersonateGroupsPrefix": "Groups Prefix",
+      "impersonatePrefixPlaceholder": "e.g., oidc:"
     }
   },
   "oauthManagement": {
@@ -1176,6 +1194,92 @@
       "schedulingDisabled": "Scheduling disabled",
       "podCapacity": "Pod Capacity",
       "noMessage": "No message"
+    }
+  },
+  "aiManagement": {
+    "form": {
+      "provider": "Provider"
+    },
+    "messages": {
+      "updated": "AI settings updated"
+    }
+  },
+  "aiWorkspace": {
+    "title": "AI",
+    "newThread": "New",
+    "openWorkspace": "Open full view",
+    "toggleSidebar": "Toggle threads",
+    "inspectorTitle": "K8s Inspector",
+    "emptyThreads": "No investigations yet. Start a new thread to diagnose your cluster.",
+    "welcomeTitle": "Kite AI",
+    "welcomeSubtitle": "Investigate failing pods, inspect cluster events and metrics, and review YAML diffs before applying changes.",
+    "composerPlaceholder": "Ask anything... Type @ to mention a resource",
+    "modeReadonly": "Read-only",
+    "modeOperate": "Operate",
+    "readonlyTooltip": "Read-only diagnostics: mutations and pod exec are disabled",
+    "readwriteTooltip": "Operate mode: mutations allowed with explicit YAML diff approval",
+    "mentionResource": "Attach Kubernetes resource",
+    "resource": "Resource",
+    "searchResourcesPlaceholder": "Search pods, deployments, services...",
+    "noMatchingResources": "No matching resources",
+    "inspectOutput": "Inspect in side panel",
+    "approvalRequired": "Approval Required",
+    "reviewDiff": "Review YAML Diff",
+    "diffSubtitle": "Cluster live state (left) vs proposed change (right)",
+    "diffUnavailableOnError": "Preview diff is unavailable because dry-run failed.",
+    "noDiffContent": "No diff content to display.",
+    "confirmMutationHint": "Review changes before applying to cluster",
+    "noToolSelected": "Click any tool step in the conversation to inspect its arguments, YAML, or logs here.",
+    "noResourcesTouched": "Kubernetes resources inspected during this investigation will appear here.",
+    "disabledTitle": "AI is not enabled",
+    "disabledDescription": "Configure an OpenAI or Anthropic provider in Settings to start diagnosing your Kubernetes clusters with Kite AI.",
+    "tabs": {
+      "diff": "YAML Diff",
+      "output": "Tool Output",
+      "resources": "Resources"
+    },
+    "selectModel": "Model",
+    "searchModelsPlaceholder": "Search models...",
+    "noMatchingModels": "No matching models",
+    "effort": "Effort",
+    "effortDefault": "Default",
+    "effortLow": "Low",
+    "effortMedium": "Medium",
+    "effortHigh": "High",
+    "attachFile": "Attach YAML, log, or text file",
+    "chart": "Chart",
+    "source": "Source",
+    "chartTitle": "Chart",
+    "showChart": "Show chart",
+    "showSource": "Show source",
+    "trace": {
+      "runningSummary": "Investigating ({{completed}}/{{total}})…",
+      "completedSummary": "Checked {{count}} steps",
+      "signalsFound": "{{count}} warning(s)",
+      "errorsFound": "{{count}} failed",
+      "allNamespaces": "all namespaces",
+      "getResourceRunning": "Fetching {{kind}} status…",
+      "getResourceDone": "Fetched {{kind}} status",
+      "describeResourceRunning": "Inspecting {{kind}} details & events…",
+      "describeResourceDone": "Inspected {{kind}} details & events",
+      "listEventsRunning": "Checking cluster Events…",
+      "listEventsDone": "Checked cluster Events",
+      "listResourcesRunning": "Listing {{kind}}…",
+      "listResourcesDone": "Listed {{kind}}",
+      "getPodLogsRunning": "Fetching container logs…",
+      "getPodLogsDone": "Fetched container logs",
+      "getPreviousLogsRunning": "Fetching previous container logs…",
+      "getPreviousLogsDone": "Fetched previous container logs",
+      "clusterOverviewRunning": "Checking cluster overview…",
+      "clusterOverviewDone": "Checked cluster overview",
+      "promMemoryRunning": "Querying memory metrics…",
+      "promMemoryDone": "Queried memory metrics",
+      "promCpuRunning": "Querying CPU metrics…",
+      "promCpuDone": "Queried CPU metrics",
+      "promNetworkRunning": "Querying network metrics…",
+      "promNetworkDone": "Queried network metrics",
+      "promGenericRunning": "Querying Prometheus metrics…",
+      "promGenericDone": "Queried Prometheus metrics"
     }
   },
   "aiChat": {
@@ -1386,6 +1490,7 @@
     }
   },
   "plugins": {
+    "navLabel": "Plugins",
     "providedBy": "Provided by {{name}} plugin",
     "previewReadme": "Preview {{name}} README",
     "loadingReadme": "Loading README…",
@@ -1396,7 +1501,28 @@
     "plugin": "Plugin",
     "installed": "Installed plugins",
     "catalog": "Plugin catalog",
+    "community": "Community plugins",
+    "catalogListed": "Listed in the plugin catalog",
+    "resultCount": "{{count}} plugins",
+    "pageSize": "Plugins per page",
+    "perPage": "{{count}} per page",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "communityWarning": "Community plugins are developed by community members and have not been reviewed by Kite. Kite does not guarantee their safety. They run with your Kite access; only install packages from authors you trust.",
+    "publishedBy": "Published by @{{name}}",
+    "loadingCatalog": "Loading plugin catalog…",
+    "npmUpdateRequestFailed": "{{registry}} returned HTTP {{status}}",
+    "npmUpdateInvalid": "The registry returned invalid package metadata",
+    "loadingCommunity": "Discovering community plugins…",
+    "npmSearchFailed": "npmjs search returned HTTP {{status}}",
+    "npmSearchInvalid": "npmjs returned an invalid search response",
+    "communityLoadFailed": "Could not load community plugins: {{error}}",
     "upload": "Install from file",
+    "installFromNpm": "Install from npm",
+    "npmDescription": "Enter a public npm package name to install its latest version.",
+    "npmPackageName": "Package name",
+    "npmPackagePlaceholder": "my-plugin or @scope/my-plugin",
+    "npmRegistry": "Registry",
     "emptyInstalled": "No plugins installed.",
     "emptyCatalog": "No plugins are available in the catalog.",
     "search": "Search plugins",
@@ -1417,6 +1543,8 @@
     "noResults": "No results.",
     "requestFailed": "Failed to load resources.",
     "refreshCatalog": "Refresh catalog",
+    "checkUpdates": "Check for updates",
+    "updateCheckFailed": "Could not check for updates: {{error}}",
     "working": "Applying plugin changes…",
     "noSearchResults": "No plugins match your search.",
     "update": "Update",
@@ -1430,5 +1558,39 @@
   "secret": {
     "showBase64": "Show Base64",
     "decodeValues": "Decode Values"
+  },
+  "logViewer": {
+    "title": "Logs",
+    "reconnecting": "Reconnecting...",
+    "tailLines": "Tail Lines",
+    "allLines": "All",
+    "previousContainer": "Previous Container",
+    "filter": "Filter logs...",
+    "theme": "Log theme",
+    "settings": "Log settings",
+    "wordWrap": "Wrap lines",
+    "lineNumbers": "Show line numbers",
+    "timestamps": "Show timestamps",
+    "fontSize": "Font size",
+    "shortcuts": "Keyboard shortcuts",
+    "search": "Find in logs",
+    "fullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "increaseFont": "Increase font size",
+    "decreaseFont": "Decrease font size",
+    "resetFont": "Reset font size",
+    "clear": "Clear logs",
+    "download": "Download visible logs",
+    "close": "Close logs",
+    "loading": "Loading editor…",
+    "newLines": "{{count}} new lines",
+    "lines": "{{count}} lines",
+    "searchHint": "⌘ / Ctrl + F to find"
+  },
+  "namespaceSelector": {
+    "searchPlaceholder": "Search...",
+    "enterPlaceholder": "Enter namespace name...",
+    "useCustom": "Use namespace \"{{name}}\"",
+    "invalidName": "Use lowercase letters, numbers, and '-' only."
   }
 }

@@ -3,7 +3,7 @@ import {
   IconLink,
   IconMessage,
   IconPuzzle,
-  IconRobot,
+  IconServer,
   IconSettings,
   IconTerminal2,
 } from '@tabler/icons-react'
@@ -12,7 +12,6 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import {
-  AIEffort,
   GeneralSettingUpdateRequest,
   updateGeneralSetting,
   useGeneralSetting,
@@ -22,51 +21,20 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
-const DEFAULT_MODEL = 'gpt-4o-mini'
-const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-5'
-// Mirrors DefaultGeneralOpenAIMaxTokens / DefaultGeneralAnthropicMaxTokens in
-// pkg/model/general_setting.go. The default must fit the provider's default
-// model output ceiling: gpt-4o-mini caps at 16384, current Claude models reach
-// 128K and spend part of the budget on thinking tokens.
-const DEFAULT_OPENAI_MAX_TOKENS = 8192
-const DEFAULT_ANTHROPIC_MAX_TOKENS = 64000
-const defaultMaxTokensForProvider = (provider: 'openai' | 'anthropic') =>
-  provider === 'anthropic'
-    ? DEFAULT_ANTHROPIC_MAX_TOKENS
-    : DEFAULT_OPENAI_MAX_TOKENS
-// Mirrors DefaultGeneralAIEffort / GeneralAIEfforts in the same Go file. Effort
-// is the depth knob on current Claude models — budget_tokens was removed — and
-// xhigh is the recommended level for agentic work.
-const DEFAULT_AI_EFFORT: AIEffort = 'xhigh'
-const AI_EFFORTS: AIEffort[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const DEFAULT_KUBECTL_IMAGE = 'zzde/kubectl:latest'
 const DEFAULT_NODE_TERMINAL_IMAGE = 'busybox:latest'
 const DEFAULT_CLUSTER_AGENT_IMAGE = 'ghcr.io/kite-org/kite:latest'
 
 interface GeneralSettingsFormData {
-  aiAgentEnabled: boolean
-  aiProvider: 'openai' | 'anthropic'
-  aiModel: string
-  aiApiKey: string
-  aiApiKeyConfigured: boolean
-  aiBaseUrl: string
-  aiMaxTokens: number
-  aiEffort: AIEffort
   kubectlEnabled: boolean
   kubectlImage: string
   nodeTerminalImage: string
   clusterAgentImage: string
   pluginCatalogUrl: string
+  allowedImageRegistries: string
   enableAnalytics: boolean
   enableVersionCheck: boolean
   loginPrompt: string
@@ -76,21 +44,15 @@ export function GeneralManagement() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { data, isLoading } = useGeneralSetting()
-  const isAIManaged = data?.aiManaged ?? false
+  const isAllowedImageRegistriesManaged =
+    data?.allowedImageRegistriesManaged ?? false
   const [formData, setFormData] = useState<GeneralSettingsFormData>({
-    aiAgentEnabled: false,
-    aiProvider: 'openai',
-    aiModel: DEFAULT_MODEL,
-    aiApiKey: '',
-    aiApiKeyConfigured: false,
-    aiBaseUrl: '',
-    aiMaxTokens: DEFAULT_OPENAI_MAX_TOKENS,
-    aiEffort: DEFAULT_AI_EFFORT,
     kubectlEnabled: true,
     kubectlImage: DEFAULT_KUBECTL_IMAGE,
     nodeTerminalImage: DEFAULT_NODE_TERMINAL_IMAGE,
     clusterAgentImage: DEFAULT_CLUSTER_AGENT_IMAGE,
     pluginCatalogUrl: '',
+    allowedImageRegistries: '',
     enableAnalytics: true,
     enableVersionCheck: true,
     loginPrompt: '',
@@ -99,21 +61,12 @@ export function GeneralManagement() {
   useEffect(() => {
     if (!data) return
     setFormData({
-      aiAgentEnabled: data.aiAgentEnabled,
-      aiProvider: data.aiProvider || 'openai',
-      aiModel: data.aiModel || DEFAULT_MODEL,
-      aiApiKey: '',
-      aiApiKeyConfigured: data.aiApiKeyConfigured ?? false,
-      aiBaseUrl: data.aiBaseUrl || '',
-      aiMaxTokens:
-        data.aiMaxTokens ||
-        defaultMaxTokensForProvider(data.aiProvider || 'openai'),
-      aiEffort: data.aiEffort || DEFAULT_AI_EFFORT,
       kubectlEnabled: data.kubectlEnabled ?? true,
       kubectlImage: data.kubectlImage || DEFAULT_KUBECTL_IMAGE,
       nodeTerminalImage: data.nodeTerminalImage || DEFAULT_NODE_TERMINAL_IMAGE,
       clusterAgentImage: data.clusterAgentImage || DEFAULT_CLUSTER_AGENT_IMAGE,
       pluginCatalogUrl: data.pluginCatalogUrl,
+      allowedImageRegistries: (data.allowedImageRegistries || []).join('\n'),
       enableAnalytics: data.enableAnalytics ?? false,
       enableVersionCheck: data.enableVersionCheck ?? true,
       loginPrompt: data.loginPrompt || '',
@@ -127,7 +80,6 @@ export function GeneralManagement() {
       queryClient.invalidateQueries({
         predicate: (query) =>
           query.queryKey[0] === 'general-setting' ||
-          query.queryKey[0] === 'ai-status' ||
           query.queryKey[0] === 'bootstrap',
       })
       if (payload.pluginCatalogUrl !== data?.pluginCatalogUrl) {
@@ -144,31 +96,6 @@ export function GeneralManagement() {
   })
 
   const handleSave = () => {
-    const defaultModel =
-      formData.aiProvider === 'anthropic'
-        ? DEFAULT_ANTHROPIC_MODEL
-        : DEFAULT_MODEL
-
-    if (!isAIManaged && formData.aiAgentEnabled && !formData.aiModel.trim()) {
-      toast.error(
-        t('generalManagement.errors.modelRequired', 'Model is required')
-      )
-      return
-    }
-    if (
-      !isAIManaged &&
-      formData.aiAgentEnabled &&
-      !formData.aiApiKey.trim() &&
-      !formData.aiApiKeyConfigured
-    ) {
-      toast.error(
-        t(
-          'generalManagement.errors.apiKeyRequired',
-          'API Key is required when AI Agent is enabled'
-        )
-      )
-      return
-    }
     if (formData.kubectlEnabled && !formData.kubectlImage.trim()) {
       toast.error(
         t(
@@ -200,17 +127,11 @@ export function GeneralManagement() {
       enableVersionCheck: formData.enableVersionCheck,
       loginPrompt: formData.loginPrompt.trim(),
     }
-    if (!isAIManaged) {
-      payload.aiAgentEnabled = formData.aiAgentEnabled
-      payload.aiProvider = formData.aiProvider
-      payload.aiModel = formData.aiModel.trim() || defaultModel
-      payload.aiBaseUrl = formData.aiBaseUrl.trim()
-      payload.aiMaxTokens =
-        formData.aiMaxTokens || defaultMaxTokensForProvider(formData.aiProvider)
-      payload.aiEffort = formData.aiEffort
-      if (formData.aiApiKey.trim()) {
-        payload.aiApiKey = formData.aiApiKey.trim()
-      }
+    if (!isAllowedImageRegistriesManaged) {
+      payload.allowedImageRegistries = formData.allowedImageRegistries
+        .split(/[\n,]+/)
+        .map((entry) => entry.trim())
+        .filter(Boolean)
     }
 
     mutation.mutate(payload)
@@ -236,205 +157,6 @@ export function GeneralManagement() {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="rounded-lg border">
-          <div className="flex items-center justify-between p-3">
-            <div className="space-y-1">
-              <Label className="flex items-center gap-2 text-sm font-medium">
-                <IconRobot className="h-4 w-4" />
-                {t('generalManagement.aiAgent.title', 'AI Agent')}
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'generalManagement.aiAgent.description',
-                  'Enable AI assistant and configure model endpoint.'
-                )}
-              </p>
-              {isAIManaged && (
-                <p className="text-xs text-muted-foreground">
-                  {t('generalManagement.aiAgent.managedByConfig')}
-                </p>
-              )}
-            </div>
-            <Switch
-              disabled={isAIManaged}
-              checked={formData.aiAgentEnabled}
-              onCheckedChange={(checked) =>
-                setFormData((prev) => ({ ...prev, aiAgentEnabled: checked }))
-              }
-            />
-          </div>
-
-          {formData.aiAgentEnabled && (
-            <div className="space-y-4 border-t p-3">
-              <div className="space-y-2">
-                <Label htmlFor="general-ai-provider">
-                  {t('common.fields.provider', 'Provider')}
-                </Label>
-                <Select
-                  disabled={isAIManaged}
-                  value={formData.aiProvider}
-                  onValueChange={(value: 'openai' | 'anthropic') =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      aiProvider: value,
-                      aiModel:
-                        value === 'anthropic'
-                          ? prev.aiModel || DEFAULT_ANTHROPIC_MODEL
-                          : prev.aiModel || DEFAULT_MODEL,
-                    }))
-                  }
-                >
-                  <SelectTrigger id="general-ai-provider">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="openai">OpenAI Compatible</SelectItem>
-                    <SelectItem value="anthropic">
-                      Anthropic Compatible
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="general-ai-model">
-                  {t('generalManagement.aiAgent.form.model', 'Model')}
-                </Label>
-                <Input
-                  id="general-ai-model"
-                  disabled={isAIManaged}
-                  value={formData.aiModel}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      aiModel: e.target.value,
-                    }))
-                  }
-                  placeholder={
-                    formData.aiProvider === 'anthropic'
-                      ? DEFAULT_ANTHROPIC_MODEL
-                      : DEFAULT_MODEL
-                  }
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="general-ai-api-key">
-                  {t('generalManagement.aiAgent.form.apiKey', 'API Key')}
-                </Label>
-                <Input
-                  id="general-ai-api-key"
-                  disabled={isAIManaged}
-                  type="password"
-                  value={formData.aiApiKey}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      aiApiKey: e.target.value,
-                    }))
-                  }
-                  placeholder={
-                    formData.aiApiKeyConfigured
-                      ? t(
-                          'generalManagement.aiAgent.form.apiKeyPlaceholder',
-                          'Leave empty to keep current API Key'
-                        )
-                      : 'sk-...'
-                  }
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="general-ai-base-url">
-                  {t('generalManagement.aiAgent.form.baseUrl', 'Base URL')}
-                </Label>
-                <Input
-                  id="general-ai-base-url"
-                  disabled={isAIManaged}
-                  value={formData.aiBaseUrl}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      aiBaseUrl: e.target.value,
-                    }))
-                  }
-                  placeholder={
-                    formData.aiProvider === 'anthropic'
-                      ? 'https://api.anthropic.com'
-                      : 'https://api.openai.com/v1'
-                  }
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="general-ai-max-tokens">
-                  {t('generalManagement.aiAgent.form.maxTokens', 'Max Tokens')}
-                </Label>
-                <Input
-                  id="general-ai-max-tokens"
-                  disabled={isAIManaged}
-                  type="number"
-                  min="1"
-                  value={formData.aiMaxTokens || ''}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      // Keep an empty field empty. Substituting the default here
-                      // makes the box jump while the user is still typing, so the
-                      // fallback is applied on save instead.
-                      aiMaxTokens: parseInt(e.target.value) || 0,
-                    }))
-                  }
-                  placeholder={String(
-                    defaultMaxTokensForProvider(formData.aiProvider)
-                  )}
-                />
-                <p className="text-muted-foreground text-xs">
-                  {t(
-                    'generalManagement.aiAgent.form.maxTokensHint',
-                    'Ceiling on a single response. On Claude models thinking and answer share this budget, so a small value truncates the answer.'
-                  )}
-                </p>
-              </div>
-
-              {formData.aiProvider === 'anthropic' && (
-                <div className="space-y-2">
-                  <Label htmlFor="general-ai-effort">
-                    {t(
-                      'generalManagement.aiAgent.form.effort',
-                      'Reasoning Effort'
-                    )}
-                  </Label>
-                  <Select
-                    disabled={isAIManaged}
-                    value={formData.aiEffort}
-                    onValueChange={(value: AIEffort) =>
-                      setFormData((prev) => ({ ...prev, aiEffort: value }))
-                    }
-                  >
-                    <SelectTrigger id="general-ai-effort">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {AI_EFFORTS.map((effort) => (
-                        <SelectItem key={effort} value={effort}>
-                          {effort}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-muted-foreground text-xs">
-                    {t(
-                      'generalManagement.aiAgent.form.effortHint',
-                      'How much the model reasons and how many tools it uses. Higher costs more tokens; xhigh suits cluster troubleshooting.'
-                    )}
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
         <div className="rounded-lg border">
           <div className="flex items-center justify-between p-3">
             <div className="space-y-1">
@@ -571,6 +293,56 @@ export function GeneralManagement() {
               }
               placeholder="https://plugins.kitehq.dev/catalog.json"
               aria-describedby="general-plugin-catalog-description"
+            />
+          </div>
+        </div>
+
+        <div className="rounded-lg border p-3">
+          <div className="space-y-1">
+            <Label className="flex items-center gap-2 text-sm font-medium">
+              <IconServer className="h-4 w-4" />
+              {t(
+                'generalManagement.allowedImageRegistries.title',
+                'Allowed Private Image Registries'
+              )}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'generalManagement.allowedImageRegistries.description',
+                'Allow image tag lookups against private or internal registries (one per line, e.g. harbor.internal, 10.0.0.5:5000, *.corp.local). Public registries are allowed by default.'
+              )}
+            </p>
+            {isAllowedImageRegistriesManaged && (
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'generalManagement.allowedImageRegistries.managedByConfig',
+                  'Allowed image registries are managed by the configuration file and are read-only here.'
+                )}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-3 space-y-2">
+            <Label htmlFor="general-allowed-image-registries">
+              {t(
+                'generalManagement.allowedImageRegistries.form.registries',
+                'Registries'
+              )}
+            </Label>
+            <Textarea
+              id="general-allowed-image-registries"
+              disabled={isAllowedImageRegistriesManaged}
+              value={formData.allowedImageRegistries}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  allowedImageRegistries: e.target.value,
+                }))
+              }
+              placeholder={t(
+                'generalManagement.allowedImageRegistries.form.placeholder',
+                'harbor.internal\n10.0.0.5:5000\n*.corp.local'
+              )}
             />
           </div>
         </div>
