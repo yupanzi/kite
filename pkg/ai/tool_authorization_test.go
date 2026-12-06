@@ -18,6 +18,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 func TestPermissionNamespace(t *testing.T) {
@@ -223,11 +224,12 @@ func TestRequiredToolPermissionsCoverAllTools(t *testing.T) {
 	// These read Kite's own chart repositories and ArtifactHub, not the cluster,
 	// mirroring the /charts API routes that any signed-in user may call.
 	clusterIndependent := map[string]bool{"list_helm_repositories": true, "search_helm_charts": true}
+	cs := &cluster.ClientSet{K8sClient: &kube.K8sClient{Client: fake.NewClientBuilder().Build()}}
 	for _, def := range toolDefinitions(&cluster.ClientSet{PromClient: &prometheus.Client{}}) {
 		if InteractionTools[def.Name] || clusterIndependent[def.Name] {
 			continue
 		}
-		perms, err := requiredToolPermissions(context.Background(), &cluster.ClientSet{}, def.Name, args)
+		perms, err := requiredToolPermissions(context.Background(), cs, def.Name, args)
 		if err != nil {
 			t.Fatalf("tool %s: unexpected error: %v", def.Name, err)
 		}

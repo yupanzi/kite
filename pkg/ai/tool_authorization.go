@@ -104,22 +104,16 @@ func requiredToolPermissions(ctx context.Context, cs *cluster.ClientSet, toolNam
 			return nil, err
 		}
 		resource := resolveResourceInfoForObject(ctx, cs, obj)
-		// Probing for an existing object is what decides create-vs-update. When
-		// no cluster client is available the probe is impossible, and update is
-		// the safe default: apply overwrites an existing resource, so falling
-		// back to create would let a create-only user mutate one.
+		existing := buildObjectForResource(resource)
+		err = cs.K8sClient.Get(ctx, k8stypes.NamespacedName{
+			Name:      obj.GetName(),
+			Namespace: normalizeNamespace(resource, obj.GetNamespace()),
+		}, existing)
 		verb := common.VerbUpdate
-		if cs != nil && cs.K8sClient != nil {
-			existing := buildObjectForResource(resource)
-			err = cs.K8sClient.Get(ctx, k8stypes.NamespacedName{
-				Name:      obj.GetName(),
-				Namespace: normalizeNamespace(resource, obj.GetNamespace()),
-			}, existing)
-			if apierrors.IsNotFound(err) {
-				verb = common.VerbCreate
-			} else if err != nil {
-				return nil, err
-			}
+		if apierrors.IsNotFound(err) {
+			verb = common.VerbCreate
+		} else if err != nil {
+			return nil, err
 		}
 		return []toolPermission{{
 			Resource:  common.HistoryResourceType(resource.Resource, resource.Group),
