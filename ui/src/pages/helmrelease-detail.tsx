@@ -34,6 +34,7 @@ import {
 } from '@/lib/api'
 import {
   dumpSortedYaml,
+  isDeepEqual,
   isRecord,
   mergeValuesDeep,
   mergeValuesIntoYamlText,
@@ -1184,7 +1185,17 @@ function UpgradeHelmReleaseDialog({
   const currentDefaultsText = currentDefaultsQuery.data?.content
   const valuesModel = useMemo(() => {
     const userValues = release.spec?.values || {}
-    if (selectedDefaultsText && currentDefaultsText) {
+    // The installed version's text comes from the selected repository, which
+    // may carry the same version with different defaults; only use it as the
+    // deployed baseline when it matches what the release actually stored.
+    if (
+      selectedDefaultsText &&
+      currentDefaultsText &&
+      isDeepEqual(
+        parseRecordYaml(currentDefaultsText),
+        release.spec?.defaultValues || {}
+      )
+    ) {
       const prefill = mergeValuesIntoYamlText(selectedDefaultsText, userValues)
       const deployedBaseline = mergeValuesIntoYamlText(
         currentDefaultsText,
@@ -1228,14 +1239,38 @@ function UpgradeHelmReleaseDialog({
   // Prefill: until the user edits the values themselves, follow the selected
   // version — its full default values with the user's deployed overrides
   // merged on top (same keys auto-overridden). The diff against the deployed
-  // baseline then shows exactly what the upgrade changes.
+  // baseline then shows exactly what the upgrade changes. After an edit, a new
+  // prefill (another version) is rebased instead: only the keys the user
+  // changed are carried over, so untouched keys take the new version's
+  // defaults rather than being submitted as stale overrides.
+  const prefillRef = useRef(valuesModel.prefill)
   useEffect(() => {
-    if (valuesTouched) {
+    // Rebase once, from the old version straight to the new one, rather than
+    // through the installed-defaults fallback shown while the new one loads.
+    if (valuesTouched && isDefaultValuesLoading) {
       return
     }
-    valuesYamlRef.current = valuesModel.prefill
-    setValuesYaml(valuesModel.prefill)
-  }, [valuesModel.prefill, valuesTouched])
+    const previousPrefill = prefillRef.current
+    prefillRef.current = valuesModel.prefill
+    let next = valuesModel.prefill
+    if (valuesTouched) {
+      if (previousPrefill === valuesModel.prefill) {
+        return
+      }
+      let edited: unknown
+      try {
+        edited = yaml.load(valuesYamlRef.current)
+      } catch {
+        return
+      }
+      const edits = pruneDefaultsDeep(edited, parseRecordYaml(previousPrefill))
+      next =
+        mergeValuesIntoYamlText(valuesModel.prefill, edits) ??
+        valuesModel.prefill
+    }
+    valuesYamlRef.current = next
+    setValuesYaml(next)
+  }, [isDefaultValuesLoading, valuesModel.prefill, valuesTouched])
   const dryRunDiffFiles = useMemo(
     () =>
       dryRunPreview
@@ -1251,6 +1286,12 @@ function UpgradeHelmReleaseDialog({
 
     if (!chartUrl) {
       setError(t('helmCharts.messages.noChartUrl'))
+      return null
+    }
+
+    // Pruning against the installed version's defaults (the fallback) would
+    // drop overrides the selected version needs; a load error is shown inline.
+    if (!defaultValuesQuery.data) {
       return null
     }
 
@@ -1665,7 +1706,8 @@ function UpgradeHelmReleaseDialog({
                   isDryRunning ||
                   !activeVersion ||
                   isChartPackageLoading ||
-                  !chartUrl
+                  !chartUrl ||
+                  !defaultValuesQuery.data
                 }
               >
                 {isDryRunning ? (
@@ -1682,7 +1724,8 @@ function UpgradeHelmReleaseDialog({
                 isDryRunning ||
                 !activeVersion ||
                 isChartPackageLoading ||
-                !chartUrl
+                !chartUrl ||
+                !defaultValuesQuery.data
               }
             >
               {isUpgrading ? <Loader2 className="size-4 animate-spin" /> : null}

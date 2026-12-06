@@ -47,10 +47,7 @@ func HandleChat(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to create AI agent: %v", err)})
 		return
 	}
-	// A per-request effort overrides the configured one; "Default" sends none.
-	if effort := normalizeEffort(req.Effort); effort != "" {
-		agent.effort = effort
-	}
+	agent.effort = normalizeEffort(req.Effort)
 
 	sendEvent, stopKeepalive := prepareSSE(c)
 	defer stopKeepalive()
@@ -111,10 +108,7 @@ func HandleContinue(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("Failed to create AI agent: %v", err)})
 		return
 	}
-	// A per-request effort overrides the configured one; "Default" sends none.
-	if effort := normalizeEffort(req.Effort); effort != "" {
-		agent.effort = effort
-	}
+	agent.effort = normalizeEffort(req.Effort)
 
 	sendEvent, stopKeepalive := prepareSSE(c)
 	defer stopKeepalive()
@@ -165,8 +159,16 @@ func prepareSSE(c *gin.Context) (send func(AgentEvent), stop func()) {
 				return
 			case <-ticker.C:
 				// An SSE comment line: clients ignore it per spec, proxies see
-				// traffic. Written through the same lock as real events.
+				// traffic. Written through the same lock as real events, and
+				// re-checked under it: a tick that fired as stop ran must not
+				// write after stop has returned.
 				mu.Lock()
+				select {
+				case <-done:
+					mu.Unlock()
+					return
+				default:
+				}
 				_, err := fmt.Fprint(c.Writer, ": keepalive\n\n")
 				c.Writer.Flush()
 				mu.Unlock()
@@ -178,7 +180,13 @@ func prepareSSE(c *gin.Context) (send func(AgentEvent), stop func()) {
 		}
 	}()
 
-	return send, func() { once.Do(func() { close(done) }) }
+	return send, func() {
+		once.Do(func() {
+			mu.Lock()
+			close(done)
+			mu.Unlock()
+		})
+	}
 }
 
 func getClusterClientSet(c *gin.Context) (*cluster.ClientSet, bool) {

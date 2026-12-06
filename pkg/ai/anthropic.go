@@ -15,6 +15,9 @@ import (
 // management; on the stable surface those requests are simply not expressible.
 type anthropicProvider struct {
 	client anthropic.Client
+	// effort is the configured AIEffort, used when a request picks none. It is
+	// the only depth knob on the modern surface: budget_tokens 400s there.
+	effort string
 }
 
 // legacyAnthropicModelMarkers identifies models that predate the Opus-4.6-era
@@ -131,7 +134,11 @@ func (p *anthropicProvider) Stream(
 		params.Thinking = anthropic.BetaThinkingConfigParamUnion{OfAdaptive: &anthropic.BetaThinkingConfigAdaptiveParam{
 			Display: anthropic.BetaThinkingConfigAdaptiveDisplaySummarized,
 		}}
-		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropicOutputEffort(request.Effort)}
+		effort := request.Effort
+		if effort == "" {
+			effort = p.effort
+		}
+		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropicOutputEffort(effort)}
 		// Context editing: the server clears the oldest tool results once the
 		// transcript grows large, keeping long agent loops within budget without
 		// summarizing. No-op on gateways that don't honor the beta.

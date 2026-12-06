@@ -207,12 +207,8 @@ type providerRequest struct {
 	Messages     []AgentMessage
 	Tools        []agentToolDefinition
 	Model        string
+	Effort       string
 	MaxTokens    int
-	// Effort is the reasoning-depth knob on the modern Anthropic request
-	// surface. budget_tokens was removed there and 400s, so this is the only
-	// way to ask for more thinking. The OpenAI path forwards only
-	// low/medium/high as reasoning_effort.
-	Effort string
 }
 
 type modelProvider interface {
@@ -336,7 +332,9 @@ func normalizeAgentMessages(messages []AgentMessage, limits conversationLimits) 
 	// request, which is what the provider's context window actually limits.
 	normalized = trimToTotalBudget(normalized, limits.maxTotalChars)
 
-	for len(normalized) > 0 && normalized[0].Role == messageRoleTool {
+	// Budget trimming can leave the transcript starting mid-exchange; drop up
+	// to the first user turn so no tool_result is orphaned from its tool_use.
+	for len(normalized) > 0 && normalized[0].Role != messageRoleUser {
 		normalized = normalized[1:]
 	}
 	return normalized

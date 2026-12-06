@@ -25,6 +25,7 @@ func TestRedactHelmValues(t *testing.T) {
 		},
 		"existingSecret":   "db-secret",
 		"imagePullSecrets": []interface{}{map[string]interface{}{"name": "regcred"}},
+		"databaseURL":      "postgres://app:hunter2@db:5432/app",
 	}
 
 	got := redactHelmValues(values, false)
@@ -47,6 +48,7 @@ func TestRedactHelmValues(t *testing.T) {
 		},
 		"existingSecret":   "db-secret",
 		"imagePullSecrets": []interface{}{map[string]interface{}{"name": "regcred"}},
+		"databaseURL":      "postgres://app:" + redactedHelmValue + "@db:5432/app",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected redaction:\nwant: %#v\ngot:  %#v", want, got)

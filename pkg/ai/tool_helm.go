@@ -76,9 +76,10 @@ func parseOptionalInt(args map[string]interface{}, key string, defaultVal int) i
 	}
 }
 
-// helmRevisionFromArgs rejects a revision that is not a whole number instead of
-// falling back to the previous revision: the confirmation prompt shows the
-// requested revision, so a silent fallback would roll back somewhere else.
+// helmRevisionFromArgs rejects a revision that is not a whole number, which
+// parseOptionalInt would silently turn into "previous revision" while the
+// confirmation prompt shows the requested one. It runs at authorization, so
+// a bad revision is refused before any preview.
 func helmRevisionFromArgs(args map[string]interface{}) (int, error) {
 	raw, ok := args["revision"]
 	if !ok || raw == nil {
@@ -150,6 +151,13 @@ func redactHelmValues(v interface{}, sensitive bool) interface{} {
 		if sensitive && t != "" {
 			return redactedHelmValue
 		}
+		// A connection URL carries its password whatever the key is named.
+		if u, err := url.Parse(t); err == nil && u.User != nil {
+			if _, ok := u.User.Password(); ok {
+				u.User = url.UserPassword(u.User.Username(), redactedHelmValue)
+				return u.String()
+			}
+		}
 	case nil:
 	default:
 		if sensitive {
@@ -183,11 +191,13 @@ func containsRedactedHelmValue(v interface{}) bool {
 // from a subchart template, or whether the manifest cannot rule that out. Helm
 // also renders charts under charts/ that Chart.yaml does not declare, and names
 // their templates "<chart>/charts/<subchart>/..." in "# Source:" headers; a
-// manifest from a Helm 3 post-renderer carries no such headers.
+// manifest from a Helm 3 post-renderer carries no such headers, and Helm 4 names
+// post-rendered objects that lost theirs "generated-by-postrender-...", which is
+// no template path at all.
 func releaseMayRenderSubcharts(rel *release.Release) bool {
 	fromSubchart := func(templatePath string) bool {
-		_, rest, _ := strings.Cut(templatePath, "/")
-		return strings.HasPrefix(rest, "charts/")
+		_, rest, ok := strings.Cut(templatePath, "/")
+		return !ok || strings.HasPrefix(rest, "charts/")
 	}
 	for _, hook := range rel.Hooks {
 		if fromSubchart(hook.Path) {
@@ -262,6 +272,9 @@ func requiredHelmToolPermissions(toolName string, args map[string]interface{}) (
 		}}, true, nil
 	case "rollback_helm_release":
 		if _, err := getRequiredString(args, "name"); err != nil {
+			return nil, true, err
+		}
+		if _, err := helmRevisionFromArgs(args); err != nil {
 			return nil, true, err
 		}
 		namespace, err := getRequiredString(args, "namespace")
@@ -1049,10 +1062,7 @@ func executeRollbackHelmRelease(_ context.Context, cs *cluster.ClientSet, user m
 	if namespace == common.AllNamespaces {
 		return "Error: namespace must be a specific namespace", true
 	}
-	revision, err := helmRevisionFromArgs(args)
-	if err != nil {
-		return "Error: " + err.Error(), true
-	}
+	revision := parseOptionalInt(args, "revision", 0)
 
 	cfg, err := helmActionConfig(cs, namespace)
 	if err != nil {

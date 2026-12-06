@@ -31,7 +31,6 @@ func permissionNamespace(resource resourceInfo, namespace string) string {
 	return namespace
 }
 
-//nolint:gocyclo // one case per tool; the permission mapping is intentionally kept in a single table
 func requiredToolPermissions(ctx context.Context, cs *cluster.ClientSet, toolName string, args map[string]interface{}) ([]toolPermission, error) {
 	switch toolName {
 	case "get_resource", "describe_resource":

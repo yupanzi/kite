@@ -348,7 +348,10 @@ export function AIManagement() {
                     <SelectContent>
                       {AI_EFFORTS.map((effort) => (
                         <SelectItem key={effort} value={effort}>
-                          {effort}
+                          {t(
+                            `generalManagement.aiAgent.form.effortLevel.${effort}`,
+                            effort
+                          )}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -356,7 +359,7 @@ export function AIManagement() {
                   <p className="text-muted-foreground text-xs">
                     {t(
                       'generalManagement.aiAgent.form.effortHint',
-                      'How much the model reasons and how many tools it uses. Higher costs more tokens; xhigh suits cluster troubleshooting.'
+                      'How much the model reasons and how many tools it uses. Higher costs more tokens; xhigh suits cluster troubleshooting. Models that do not support effort (e.g. Claude Sonnet 4.5) ignore it.'
                     )}
                   </p>
                 </div>

@@ -68,9 +68,10 @@ control model behaviour and they are not interchangeable:
   `low`/`medium`/`high`/`xhigh`/`max`, default `xhigh`. Anthropic path only.
   Upstream's AI Workspace has its own per-message effort picker
   (`low`/`medium`/`high`, sent as `effort` on chat requests): a picked level
-  overrides `AIEffort` for that request, "Default" falls back to it, and on the
-  OpenAI path only the picked level is ever sent (`NewAgent` leaves the
-  configured effort empty there).
+  overrides `AIEffort` for that request and "Default" falls back to it. The
+  fallback lives on `anthropicProvider`, so the OpenAI path only ever sends a
+  picked level, and upstream's `agent.effort = normalizeEffort(req.Effort)`
+  handler lines stay untouched.
 
 Both can be managed by the config file's `ai` section (upstream #758). A
 managed section is enforced in three places — `applyAI` in `internal/config.go`,

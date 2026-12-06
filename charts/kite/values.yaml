@@ -306,11 +306,11 @@ ingress:
   # 1m. An SSE agent turn is legitimately silent while a tool runs, and the chat
   # request carries the whole transcript. When enabling ingress, replace the
   # empty map below with these annotations:
-  #   annotations:
-  #     nginx.ingress.kubernetes.io/proxy-read-timeout: "900"
-  #     nginx.ingress.kubernetes.io/proxy-send-timeout: "900"
-  #     nginx.ingress.kubernetes.io/proxy-body-size: "32m"
-  #     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  # annotations:
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "900"
+  #   nginx.ingress.kubernetes.io/proxy-send-timeout: "900"
+  #   nginx.ingress.kubernetes.io/proxy-body-size: "32m"
+  #   nginx.ingress.kubernetes.io/proxy-buffering: "off"
   annotations: {}
   hosts:
     - host: kitehq.dev

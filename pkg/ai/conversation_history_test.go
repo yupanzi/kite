@@ -126,6 +126,21 @@ func TestNormalizeAgentMessagesDropsLeadingToolTurn(t *testing.T) {
 	if len(msgs) == 0 || string(msgs[0].Role) != "user" {
 		t.Fatalf("expected first message to be user, got %#v", msgs)
 	}
+
+	// Budget trimming that cuts after a user turn must not leave an assistant
+	// turn first either.
+	body := strings.Repeat("x", 1000)
+	overBudget := []AgentMessage{
+		{Role: messageRoleUser, Content: []ContentBlock{{Type: contentBlockText, Text: body}}},
+		{Role: messageRoleAssistant, Content: []ContentBlock{{Type: contentBlockText, Text: body}}},
+		{Role: messageRoleUser, Content: []ContentBlock{{Type: contentBlockText, Text: body}}},
+	}
+	limits := anthropicLimits
+	limits.maxTotalChars = 2500
+	trimmed := normalizeAgentMessages(overBudget, limits)
+	if len(trimmed) != 1 || trimmed[0].Role != messageRoleUser {
+		t.Fatalf("expected only the newest user turn after trimming, got %#v", trimmed)
+	}
 }
 
 func TestTruncateRunesDoesNotSplitMultibyte(t *testing.T) {
@@ -314,6 +329,18 @@ func TestTrimToTotalBudgetDropsOldestMessages(t *testing.T) {
 	if got := trimToTotalBudget(toolMsgs, 1500); len(got) != 2 {
 		t.Fatalf("tool results must count toward the budget, got %d messages", len(got))
 	}
+
+	// Tool-call arguments are sent to the provider, so they count too.
+	callMsgs := []AgentMessage{
+		{Role: messageRoleAssistant, Content: []ContentBlock{{
+			Type: contentBlockToolCall, ToolCallID: "t1", ToolName: "apply_resource",
+			Arguments: map[string]interface{}{"yaml": body},
+		}}},
+		{Role: messageRoleUser, Content: []ContentBlock{{Type: contentBlockText, Text: "now"}}},
+	}
+	if got := trimToTotalBudget(callMsgs, 500); len(got) != 1 {
+		t.Fatalf("tool-call arguments must count toward the budget, got %d messages", len(got))
+	}
 }
 
 func TestStripLeakedToolCalls(t *testing.T) {
@@ -324,6 +351,12 @@ func TestStripLeakedToolCalls(t *testing.T) {
 	}
 	if !strings.Contains(out, "before") || !strings.Contains(out, "after") {
 		t.Fatalf("normal prose should be preserved: %q", out)
+	}
+
+	// A quoted example inside a code fence is content, not a leak.
+	quoted := "Tomcat reads it from:\n```xml\n<Parameter name=\"db\" value=\"x\"/>\n```\n[Tool: get_resource]"
+	if got := stripLeakedToolCalls(quoted); !strings.Contains(got, "<Parameter name=") || strings.Contains(got, "[Tool:") {
+		t.Fatalf("fenced example must survive and bare leak must go: %q", got)
 	}
 
 	// Plain prose without leakage must be returned untouched.

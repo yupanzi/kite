@@ -84,8 +84,8 @@ type Agent struct {
 	provider     modelProvider
 	cs           *cluster.ClientSet
 	model        string
-	maxTokens    int
 	effort       string
+	maxTokens    int
 }
 
 type runtimePromptContext struct {
@@ -171,22 +171,11 @@ func NewAgent(cs *cluster.ClientSet, cfg *RuntimeConfig) (*Agent, error) {
 		maxTokens = cfg.MaxTokens
 	}
 
-	// The configured effort is an Anthropic setting (low..max). The OpenAI path
-	// takes only a per-request effort, which the handler applies.
-	effort := ""
-	if provider == model.GeneralAIProviderAnthropic {
-		effort = model.DefaultGeneralAIEffort
-		if cfg != nil && cfg.Effort != "" {
-			effort = model.NormalizeGeneralAIEffort(cfg.Effort)
-		}
-	}
-
 	agent := &Agent{
 		providerName: provider,
 		cs:           cs,
 		model:        modelName,
 		maxTokens:    maxTokens,
-		effort:       effort,
 	}
 
 	switch provider {
@@ -195,7 +184,7 @@ func NewAgent(cs *cluster.ClientSet, cfg *RuntimeConfig) (*Agent, error) {
 		if err != nil {
 			return nil, err
 		}
-		agent.provider = &anthropicProvider{client: client}
+		agent.provider = &anthropicProvider{client: client, effort: cfg.Effort}
 	default:
 		client, err := NewOpenAIClient(cfg)
 		if err != nil {
@@ -256,10 +245,7 @@ func truncateWithNotice(s string, max int, label string) string {
 
 // trimToTotalBudget drops whole messages, oldest first, until the transcript
 // fits maxTotalChars. Per-message caps bound one message; only this bounds the
-// request, which is what the provider's context window actually limits. A cut
-// that lands between an assistant tool_call and its tool_result would orphan
-// the result; the caller strips leading tool messages afterwards, which removes
-// exactly those orphans.
+// request, which is what the provider's context window actually limits.
 func trimToTotalBudget(messages []AgentMessage, maxTotalChars int) []AgentMessage {
 	if maxTotalChars <= 0 {
 		return messages
@@ -271,6 +257,9 @@ func trimToTotalBudget(messages []AgentMessage, maxTotalChars int) []AgentMessag
 		size := 0
 		for _, block := range messages[i].Content {
 			size += utf8.RuneCountInString(block.Text) + utf8.RuneCountInString(block.Data)
+			if block.Type == contentBlockToolCall {
+				size += utf8.RuneCountInString(serializedToolArguments(block.RawArguments, block.Arguments))
+			}
 		}
 		if total+size > maxTotalChars && i != len(messages)-1 {
 			keepFrom = i + 1
@@ -318,7 +307,14 @@ func stripLeakedToolCalls(content string) string {
 		!strings.Contains(lower, "[tool:") {
 		return content
 	}
-	return leakedToolCallPattern.ReplaceAllString(content, "")
+	// Fenced code is left alone: a quoted XML example (Tomcat's <Parameter>,
+	// say) is content, while a leaked call is emitted as bare text. Even
+	// segments of the split are outside fences.
+	parts := strings.Split(content, "```")
+	for i := 0; i < len(parts); i += 2 {
+		parts[i] = leakedToolCallPattern.ReplaceAllString(parts[i], "")
+	}
+	return strings.Join(parts, "```")
 }
 
 func summarizeScope(items []string) string {
@@ -590,8 +586,8 @@ func (a *Agent) runConversation(
 			Messages:     messages,
 			Tools:        tools,
 			Model:        a.model,
-			MaxTokens:    a.maxTokens,
 			Effort:       a.effort,
+			MaxTokens:    a.maxTokens,
 		}, sendEvent)
 		if err != nil {
 			klog.Errorf("AI generation error: %v", err)

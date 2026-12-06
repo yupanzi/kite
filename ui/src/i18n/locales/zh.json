@@ -833,7 +833,14 @@
         "maxTokens": "最大 Token 数",
         "maxTokensHint": "单次回复的上限。Claude 模型的思考与回答共用这个预算，设得太小会让回答中途截断。",
         "effort": "推理强度",
-        "effortHint": "决定模型思考多深、调用多少工具。越高消耗的 Token 越多；集群排障场景建议 xhigh。"
+        "effortHint": "决定模型思考多深、调用多少工具。越高消耗的 Token 越多；集群排障场景建议 xhigh。不支持该参数的模型（如 Claude Sonnet 4.5）会忽略此设置。",
+        "effortLevel": {
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "xhigh": "超高",
+          "max": "最高"
+        }
       }
     },
     "kubectl": {
@@ -1492,7 +1499,6 @@
       "upgrade": "升级",
       "rollback": "回滚",
       "autoUpgrade": "自动升级",
-      "view": "查看",
       "compareValues": "对比 Values"
     },
     "fields": {
@@ -1569,8 +1575,7 @@
       "invalidAutoUpgradeInterval": "间隔至少为 1 分钟。",
       "invalidAutoUpgradeScheduleTime": "请输入有效时间。",
       "invalidAutoUpgradeTimeout": "超时至少为 1 分钟。",
-      "autoUpgradeChartRequired": "请选择用于自动升级的 Chart。",
-      "noValueChanges": "与当前部署的 Values 相比没有变化。"
+      "autoUpgradeChartRequired": "请选择用于自动升级的 Chart。"
     },
     "placeholders": {
       "selectChart": "选择 Chart..."

@@ -86,7 +86,7 @@ export function mergeValuesIntoYamlText(
   return doc.toString()
 }
 
-function isDeepEqual(a: unknown, b: unknown): boolean {
+export function isDeepEqual(a: unknown, b: unknown): boolean {
   if (a === b) {
     return true
   }
