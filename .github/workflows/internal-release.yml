@@ -158,7 +158,17 @@ jobs:
         run: |
           set -eu
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          helm push "charts/kite/kite-${VERSION}.tgz" "${CHART_OCI}"
+          # GHCR intermittently answers "not found" when helm tags the manifest it
+          # has just uploaded, and pushing again gets through.
+          for attempt in 1 2 3 4 5; do
+            if helm push "charts/kite/kite-${VERSION}.tgz" "${CHART_OCI}"; then
+              exit 0
+            fi
+            echo "::warning::Chart push attempt ${attempt} of 5 failed."
+            if [ "$attempt" -lt 5 ]; then sleep $((attempt * 10)); fi
+          done
+          echo "::error::Chart push failed after 5 attempts."
+          exit 1
 
       - name: Create GitHub Release
         env:
